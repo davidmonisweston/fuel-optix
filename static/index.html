@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html class="dark" lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>FuelOptix</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script id="tailwind-config">
+tailwind.config = {
+  darkMode: "class",
+  theme: {
+    extend: {
+      colors: {
+        "primary": "#3fe56c", "on-primary": "#003912",
+        "primary-container": "#00c853", "primary-fixed-dim": "#3ce36a",
+        "secondary": "#b0c6ff", "secondary-container": "#0068ed",
+        "tertiary": "#ffbc59", "background": "#131313", "surface": "#131313",
+        "surface-dim": "#0e0e0e", "surface-container": "#201f1f",
+        "surface-container-low": "#1c1b1b", "surface-container-high": "#2a2a2a",
+        "surface-container-highest": "#353534",
+        "on-surface": "#e5e2e1", "on-surface-variant": "#bbcbb8",
+        "outline": "#869583", "outline-variant": "#3c4a3c",
+      },
+      fontFamily: { "inter": ["Inter","sans-serif"], "grotesk": ["Space Grotesk","sans-serif"] },
+      fontSize: {
+        "label-caps": ["11px",{lineHeight:"1",letterSpacing:"0.08em",fontWeight:"700"}],
+        "data-tabular": ["13px",{lineHeight:"1.4",fontWeight:"500"}],
+      }
+    }
+  }
+}
+</script>
+
+<style>
+  html { overflow: hidden; height: 100%; }
+  *, *::before, *::after { box-sizing: border-box; }
+  .material-symbols-outlined { font-variation-settings:'FILL' 0,'wght' 400,'GRAD' 0,'opsz' 24; }
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: #131313; }
+  ::-webkit-scrollbar-thumb { background: #333; border-radius: 10px; }
+  ::-webkit-scrollbar-thumb:hover { background: #3fe56c; }
+  .scrollbar-hide::-webkit-scrollbar { display: none; }
+  .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+
+  input[type=range] { -webkit-appearance:none; appearance:none; height:3px; background:#3a3a3a; border-radius:2px; outline:none; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:14px; height:14px; border-radius:50%; background:#3fe56c; cursor:pointer; }
+  input[type=range]::-moz-range-thumb { width:14px; height:14px; border-radius:50%; background:#3fe56c; cursor:pointer; border:none; }
+
+  /* Leaflet — contain pane z-indexes (up to 700) so the mobile sidebar (z:50) can render above */
+  #map { isolation: isolate; }
+  .leaflet-container { background:#0e0e0e; font-family:Inter,sans-serif; }
+  .leaflet-popup-content-wrapper { background:#1e1e1e; color:#e5e2e1; border:1px solid #333; border-radius:4px; }
+  .leaflet-popup-tip { background:#1e1e1e; }
+  .leaflet-popup-close-button { color:#888 !important; }
+  .leaflet-bar a { background:#1e1e1e !important; color:#e5e2e1 !important; border-color:#333 !important; }
+  .leaflet-bar a:hover { background:#2a2a2a !important; color:#3fe56c !important; }
+  .leaflet-control-attribution { background:rgba(13,13,13,.7) !important; color:#555 !important; font-size:10px !important; }
+  .leaflet-control-attribution a { color:#777 !important; }
+
+  /* Mobile: sidebar hidden by default — shown as a full-screen panel via JS */
+  @media (max-width: 767px) {
+    #sidebar {
+      position: fixed;
+      inset: 56px 0 64px 0;   /* below header, above bottom nav */
+      z-index: 50;
+      overflow-y: auto;
+      display: none;           /* JS toggles to block/flex */
+      flex-direction: column;
+    }
+    #sidebar.mobile-open { display: flex; }
+    /* show form view by default, swap to results when has-results */
+    #mobile-form-view   { display: flex; flex-direction: column; }
+    #mobile-results-view { display: none; flex-direction: column; flex: 1; min-height: 0; }
+    #sidebar.has-results #mobile-form-view    { display: none; }
+    #sidebar.has-results #mobile-results-view { display: flex; }
+  }
+  @media (min-width: 768px) {
+    #mobile-results-view { display: none !important; }
+  }
+
+  /* Health modal */
+  #health-panel {
+    position: fixed; inset: 0; z-index: 100;
+    background: rgba(0,0,0,0.75);
+    display: none;
+    align-items: center; justify-content: center;
+  }
+  #health-panel.open { display: flex; }
+
+  /* Golden halo pulse on best station */
+  @keyframes gold-pulse {
+    0%   { transform: scale(1);   opacity: 0.9; }
+    70%  { transform: scale(1.7); opacity: 0; }
+    100% { transform: scale(1);   opacity: 0; }
+  }
+  .gold-halo::before, .gold-halo::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+    border: 3px solid #ffbc59;
+    animation: gold-pulse 2s ease-out infinite;
+  }
+  .gold-halo::after { animation-delay: 1s; }
+
+  /* Toast notification */
+  #toast {
+    position: fixed; top: 72px; left: 50%; transform: translateX(-50%);
+    background: #1e1e1e; border: 1px solid #444; border-radius: 8px;
+    padding: 10px 18px; font-size: 13px; color: #e5e2e1;
+    z-index: 200; white-space: nowrap;
+    opacity: 0; transition: opacity 0.2s;
+    pointer-events: none;
+  }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+
+<!-- overflow-hidden on body breaks position:fixed on iOS Safari — use html instead -->
+<body class="bg-surface text-on-surface font-inter antialiased h-screen flex flex-col">
+<div id="toast"></div>
+
+<!-- ── Header ──────────────────────────────────────────────────────────────── -->
+<header class="fixed top-0 w-full h-14 z-50 flex items-center justify-between px-4 border-b bg-zinc-950/80 backdrop-blur-md border-zinc-800">
+  <!-- Mobile left: hamburger -->
+  <button class="md:hidden text-zinc-400 hover:bg-zinc-800/50 p-2 rounded" onclick="toggleSheet()">
+    <span class="material-symbols-outlined">menu</span>
+  </button>
+  <!-- Desktop left: logo + nav -->
+  <div class="hidden md:flex items-center gap-8">
+    <span class="text-primary font-black tracking-tighter text-lg font-grotesk">FUELOPTIX</span>
+    <nav class="flex items-center gap-6 h-14">
+      <a class="flex items-center h-14 border-b-2 border-primary text-primary text-label-caps font-grotesk cursor-pointer">Dashboard</a>
+      <a id="nav-status" class="flex items-center h-14 border-b-2 border-transparent text-zinc-500 text-label-caps font-grotesk hover:text-zinc-300 cursor-pointer transition-colors" onclick="showStatus()">Data Status</a>
+    </nav>
+  </div>
+  <!-- Mobile: logo sits inline after the menu button, not centred -->
+  <span class="md:hidden text-primary font-black tracking-tighter text-lg font-grotesk">FUELOPTIX</span>
+
+  <!-- Right: baseline cost + status dot -->
+  <div class="flex items-center gap-3">
+    <div id="header-baseline" class="hidden flex-col items-end">
+      <span class="font-grotesk text-[10px] text-on-surface-variant uppercase tracking-widest">Baseline</span>
+      <span id="header-baseline-val" class="text-primary font-bold text-base tabular-nums">—</span>
+    </div>
+    <span class="hidden md:block material-symbols-outlined text-zinc-500 hover:text-primary cursor-pointer text-xl transition-colors" onclick="showStatus()">settings</span>
+    <div id="status-dot" class="w-2 h-2 rounded-full bg-zinc-600" title="Data status"></div>
+    <!-- Mobile notifications -->
+    <button class="md:hidden text-zinc-400 hover:bg-zinc-800/50 p-2 rounded">
+      <span class="material-symbols-outlined text-xl">notifications</span>
+    </button>
+  </div>
+</header>
+
+<!-- ── Desktop left sidebar / Mobile bottom sheet ──────────────────────────── -->
+<aside id="sidebar"
+  class="bg-zinc-900 border-zinc-800 flex flex-col md:fixed md:left-0 md:top-14 md:w-72 md:h-[calc(100vh-56px)] md:border-r md:overflow-y-auto">
+
+  <!-- Form view (mobile: shown by default, hidden when results arrive) -->
+  <div id="mobile-form-view">
+  <div class="px-5 py-4 space-y-5 flex-shrink-0">
+    <!-- Desktop heading -->
+    <div class="hidden md:block space-y-1">
+      <span class="font-grotesk text-[10px] text-primary uppercase tracking-widest">Mission Control</span>
+      <h2 class="text-xl font-semibold leading-tight">Algorithmic<br>Routing</h2>
+    </div>
+
+    <form id="search-form" class="space-y-4">
+      <div>
+        <label class="font-grotesk text-label-caps text-on-surface-variant block mb-1.5">Start Point</label>
+        <div class="relative">
+          <input id="start" type="text" placeholder="Postcode or address"
+            class="w-full bg-zinc-950 border-b border-zinc-700 focus:border-primary text-sm px-0 py-2 outline-none transition-colors text-on-surface placeholder-zinc-600">
+          <button type="button" onclick="useMyLocation('start')"
+            class="material-symbols-outlined absolute right-0 top-1.5 text-zinc-500 hover:text-primary transition-colors cursor-pointer text-base bg-transparent border-none p-0">my_location</button>
+        </div>
+        <p id="start-loc-hint" style="display:none" class="text-[10px] mt-1 font-grotesk"></p>
+      </div>
+
+      <div>
+        <label class="font-grotesk text-label-caps text-on-surface-variant block mb-1.5">End Point <span class="text-zinc-600 normal-case font-normal tracking-normal text-xs">(optional)</span></label>
+        <div class="relative">
+          <input id="end" type="text" placeholder="Leave blank for radius search"
+            class="w-full bg-zinc-950 border-b border-zinc-700 focus:border-primary text-sm px-0 py-2 outline-none transition-colors text-on-surface placeholder-zinc-600">
+          <button type="button" onclick="useMyLocation('end')"
+            class="material-symbols-outlined absolute right-0 top-1.5 text-zinc-500 hover:text-primary transition-colors cursor-pointer text-base bg-transparent border-none p-0">location_on</button>
+        </div>
+        <p id="end-loc-hint" style="display:none" class="text-[10px] mt-1 font-grotesk"></p>
+      </div>
+
+      <div>
+        <div class="flex justify-between items-center mb-2">
+          <label class="font-grotesk text-label-caps text-on-surface-variant">Max Detour</label>
+          <span id="detour-label" class="text-sm text-primary tabular-nums font-semibold">10 mins</span>
+        </div>
+        <input id="max_detour" type="range" min="1" max="60" value="10" class="w-full"
+          oninput="document.getElementById('detour-label').textContent=this.value+' mins'">
+      </div>
+
+      <div class="grid grid-cols-3 gap-3">
+        <div>
+          <label class="font-grotesk text-label-caps text-on-surface-variant block mb-1.5">Refill (L)</label>
+          <input id="litres" type="number" min="5" max="200" value="40"
+            class="w-full bg-transparent border-b border-zinc-700 focus:border-primary text-sm px-0 py-2 outline-none text-on-surface">
+        </div>
+        <div>
+          <label class="font-grotesk text-label-caps text-on-surface-variant block mb-1.5">Economy</label>
+          <input id="mpg" type="number" min="10" max="200" value="45"
+            class="w-full bg-transparent border-b border-zinc-700 focus:border-primary text-sm px-0 py-2 outline-none text-on-surface">
+        </div>
+        <div>
+          <label class="font-grotesk text-label-caps text-on-surface-variant block mb-1.5">Fuel</label>
+          <select id="fuel_type"
+            class="w-full bg-zinc-950 border-b border-zinc-700 focus:border-primary text-sm px-0 py-2 outline-none text-on-surface appearance-none cursor-pointer">
+            <option value="E10">E10</option>
+            <option value="E5">E5</option>
+            <option value="B7">B7</option>
+            <option value="SDV">SDV</option>
+          </select>
+        </div>
+      </div>
+
+      <button type="submit" id="submit-btn"
+        class="w-full py-3.5 bg-primary text-on-primary font-grotesk text-label-caps tracking-[0.18em] uppercase font-bold hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 rounded-sm">
+        <span id="submit-icon" class="material-symbols-outlined text-base" style="font-variation-settings:'FILL' 1">bolt</span>
+        <span id="submit-label">RUN OPTIMIZER</span>
+      </button>
+
+      <p id="loading-status" class="hidden text-center text-xs text-on-surface-variant py-1 font-grotesk tracking-wide"></p>
+      <p id="form-error" class="text-red-400 text-xs hidden"></p>
+    </form>
+  </div>
+  </div><!-- end #mobile-form-view -->
+
+  <!-- Results view (mobile: shown after search, replaces form) -->
+  <div id="mobile-results-view">
+    <!-- Header row: back button + count -->
+    <div class="flex items-center justify-between px-4 py-3 border-b border-zinc-800 flex-shrink-0">
+      <button onclick="showMobileForm()" class="flex items-center gap-1.5 text-sm text-on-surface-variant active:text-primary transition-colors bg-transparent border-none cursor-pointer p-0">
+        <span class="material-symbols-outlined text-base">arrow_back</span>
+        Edit search
+      </button>
+      <span id="mobile-results-count" class="font-grotesk text-[10px] text-zinc-500 tabular-nums"></span>
+    </div>
+    <div id="mobile-baseline-row" class="hidden px-4 py-2.5 border-b border-zinc-800 bg-zinc-950/60 flex-shrink-0">
+      <div class="flex justify-between text-sm">
+        <span class="text-zinc-400">Without any detour</span>
+        <span id="mobile-baseline-cost" class="tabular-nums text-on-surface font-medium">—</span>
+      </div>
+    </div>
+    <div id="mobile-results-nudge" style="display:none" class="px-4 py-2 text-[11px] text-tertiary border-b border-zinc-800/60 flex-shrink-0">↑ Increase Max Detour for more options</div>
+    <div id="mobile-results-list" class="overflow-y-auto divide-y divide-zinc-800/60 flex-shrink" style="flex:1 1 0;min-height:0"></div>
+    <div id="mobile-no-results" class="hidden items-center justify-center p-6 text-sm text-zinc-500 text-center" style="flex:1 1 0">No stations found.<br>Try increasing Max Detour.</div>
+  </div>
+
+  <!-- Desktop sidebar nav -->
+  <div class="hidden md:block border-t border-zinc-800 py-2 mt-auto flex-shrink-0">
+    <div class="flex items-center gap-3 px-4 py-2.5 bg-zinc-800 text-primary border-l-4 border-primary text-sm">
+      <span class="material-symbols-outlined text-lg">route</span>
+      <span>Optimization</span>
+    </div>
+    <div class="flex items-center gap-3 px-4 py-2.5 text-zinc-500 hover:bg-zinc-800/60 hover:text-zinc-300 text-sm cursor-pointer transition-colors" onclick="showStatus()">
+      <span class="material-symbols-outlined text-lg">database</span>
+      <span>Data Status</span>
+    </div>
+  </div>
+</aside>
+
+<!-- ── Main (map + desktop results panel) ──────────────────────────────────── -->
+<main class="md:ml-72 pt-14 pb-16 md:pb-0 flex-1 flex overflow-hidden">
+
+  <!-- Map area -->
+  <div class="relative flex-1">
+    <div id="map" class="absolute inset-0"></div>
+
+    <!-- Loading overlay -->
+    <div id="loading-overlay" class="absolute inset-0 bg-black/60 flex items-center justify-center z-20 hidden">
+      <div class="bg-zinc-900/95 border border-zinc-700 rounded-lg px-8 py-6 flex flex-col items-center gap-4">
+        <div class="w-10 h-10 border-2 border-zinc-700 border-t-primary rounded-full animate-spin"></div>
+        <p class="font-grotesk text-label-caps text-on-surface-variant" id="loading-msg">Fetching fuel prices…</p>
+      </div>
+    </div>
+
+    <!-- Savings badge top-left -->
+    <div id="savings-badge" class="absolute top-4 left-4 z-10 hidden">
+      <div class="bg-zinc-900/90 backdrop-blur-sm border border-zinc-700 rounded-lg p-3 flex items-center gap-2.5 shadow-xl">
+        <span class="material-symbols-outlined text-primary text-lg">eco</span>
+        <div>
+          <p class="font-grotesk text-[10px] text-on-surface-variant uppercase tracking-widest">Best saving</p>
+          <p id="savings-total" class="text-base font-bold text-on-surface tabular-nums">—</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Route stats top-centre -->
+    <div id="route-stats" class="absolute top-4 right-4 z-10 hidden">
+      <div class="bg-zinc-900/90 backdrop-blur-sm border border-zinc-700 rounded-lg px-4 py-2 flex items-center gap-4 shadow-xl">
+        <div class="flex items-center gap-1.5 text-sm">
+          <span class="material-symbols-outlined text-secondary text-base">straighten</span>
+          <span id="stat-dist" class="text-on-surface tabular-nums font-medium">—</span>
+          <span class="text-on-surface-variant text-xs">km</span>
+        </div>
+        <div class="w-px h-4 bg-zinc-700"></div>
+        <div class="flex items-center gap-1.5 text-sm">
+          <span class="material-symbols-outlined text-secondary text-base">schedule</span>
+          <span id="stat-dur" class="text-on-surface tabular-nums font-medium">—</span>
+          <span class="text-on-surface-variant text-xs">min</span>
+        </div>
+        <div class="w-px h-4 bg-zinc-700 hidden sm:block"></div>
+        <div class="items-center gap-1.5 text-sm hidden sm:flex">
+          <span class="material-symbols-outlined text-on-surface-variant text-base">local_gas_station</span>
+          <span id="stat-median" class="text-on-surface tabular-nums font-medium">—</span>
+          <span class="text-on-surface-variant text-xs">p/L</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Desktop results panel (right sidebar) -->
+  <div id="results-panel" class="hidden w-80 bg-zinc-900 border-l border-zinc-800 flex-col flex-shrink-0" style="height:100%">
+    <div class="flex justify-between items-center px-4 py-3 border-b border-zinc-800 flex-shrink-0">
+      <h3 class="font-grotesk text-label-caps text-on-surface uppercase">Top Savings</h3>
+      <span id="results-count" class="font-grotesk text-[10px] text-zinc-500 tabular-nums"></span>
+    </div>
+    <div id="baseline-row" class="hidden px-4 py-3 border-b border-zinc-800 bg-zinc-950/60 flex-shrink-0">
+      <p class="font-grotesk text-[10px] text-on-surface-variant uppercase tracking-widest mb-1.5">Without any detour</p>
+      <div class="flex justify-between text-sm">
+        <span class="text-zinc-400">Median route price</span>
+        <span id="baseline-price" class="tabular-nums text-on-surface font-medium">—</span>
+      </div>
+      <div class="flex justify-between text-sm mt-1">
+        <span class="text-zinc-400">Cost to refill</span>
+        <span id="baseline-cost" class="tabular-nums text-on-surface font-medium">—</span>
+      </div>
+      <p class="text-[10px] text-zinc-600 mt-1.5 leading-tight">Savings below are vs. refilling at a typical station on your route with no extra driving.</p>
+    </div>
+    <div id="results-nudge" style="display:none" class="px-4 py-2 text-[11px] text-tertiary border-b border-zinc-800/60 flex-shrink-0">↑ Increase Max Detour for more options</div>
+    <div id="results-list" class="overflow-y-auto divide-y divide-zinc-800/60 flex-shrink" style="flex:1 1 0;min-height:0"></div>
+    <div id="no-results" class="hidden items-center justify-center p-6 text-sm text-zinc-500 text-center" style="flex:1 1 0">No stations found.<br>Try increasing Max Detour.</div>
+  </div>
+</main>
+
+<!-- ── Mobile bottom nav ────────────────────────────────────────────────────── -->
+<nav class="md:hidden fixed bottom-0 left-0 w-full h-16 z-50 flex justify-around items-center px-4 bg-zinc-900 border-t border-zinc-800 shadow-[0_-4px_12px_rgba(0,0,0,.5)]">
+  <button onclick="showMobilePanel()" id="tab-optimize"
+    class="flex flex-col items-center justify-center text-primary bg-primary/5 rounded-md py-1 px-4 transition-all">
+    <span class="material-symbols-outlined text-xl">insights</span>
+    <span class="font-grotesk text-[10px] uppercase tracking-widest mt-0.5">Optimize</span>
+  </button>
+  <button onclick="hideMobilePanel()" id="tab-map"
+    class="flex flex-col items-center justify-center text-zinc-500 hover:text-zinc-300 rounded-md py-1 px-4 transition-all">
+    <span class="material-symbols-outlined text-xl">map</span>
+    <span class="font-grotesk text-[10px] uppercase tracking-widest mt-0.5">Map</span>
+  </button>
+  <button onclick="showStatus()" id="tab-status"
+    class="flex flex-col items-center justify-center text-zinc-500 hover:text-zinc-300 rounded-md py-1 px-4 transition-all">
+    <span class="material-symbols-outlined text-xl">database</span>
+    <span class="font-grotesk text-[10px] uppercase tracking-widest mt-0.5">Status</span>
+  </button>
+</nav>
+
+
+<script>
+// ── Geolocation ──────────────────────────────────────────────────────────────
+const geoCoords = {};
+let locationPending = false;
+
+function useMyLocation(field) {
+  if (!navigator.geolocation) { setLocError(field, "Not supported — enter a postcode"); return; }
+  locationPending = true;
+  const input = document.getElementById(field);
+  const btn = input.parentElement.querySelector("button");
+  input.value = ""; input.placeholder = "Fetching location…";
+  if (btn) { btn.textContent = "sync"; btn.style.color = "#3fe56c"; btn.classList.add("animate-spin"); }
+
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      locationPending = false;
+      const { latitude: lat, longitude: lon, accuracy } = pos.coords;
+      geoCoords[field] = { lat, lon };
+      input.value = `📍 ${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+      input.placeholder = field === "start" ? "Postcode or address" : "Leave blank for radius search";
+      if (btn) { btn.textContent = "my_location"; btn.style.color = "#3fe56c"; btn.classList.remove("animate-spin"); }
+      const hint = document.getElementById(`${field}-loc-hint`);
+      if (hint) {
+        const poor = accuracy > 2000, moderate = accuracy > 500;
+        hint.textContent = poor
+          ? `⚠ ±${Math.round(accuracy/1000)}km — IP-based, not GPS. Type a postcode instead.`
+          : moderate ? `±${Math.round(accuracy)}m — check the A pin on the map`
+          : `±${Math.round(accuracy)}m · press 📍 again to refresh`;
+        hint.style.color = poor ? "#f87171" : moderate ? "#ffbc59" : "#bbcbb8";
+        hint.style.display = "block";
+        if (poor) { delete geoCoords[field]; input.value = ""; input.placeholder = "Poor GPS — type a postcode instead"; if (btn) { btn.textContent = "location_off"; btn.style.color = "#f87171"; } }
+      }
+    },
+    err => {
+      locationPending = false;
+      const msg = err.code === 1 ? "Location blocked — enter a postcode instead"
+                : err.code === 2 ? "Location unavailable — enter a postcode"
+                : "Timed out — enter a postcode instead";
+      input.placeholder = msg; input.value = "";
+      if (btn) { btn.textContent = "location_off"; btn.style.color = "#f87171"; btn.classList.remove("animate-spin"); }
+      const hint = document.getElementById(`${field}-loc-hint`);
+      if (hint) hint.style.display = "none";
+    },
+    { timeout: 12000, maximumAge: 0, enableHighAccuracy: true }
+  );
+}
+
+function parseCoords(val) {
+  const clean = val.replace(/📍\s*/g, "").trim();
+  const m = clean.match(/^(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/);
+  if (!m) return null;
+  const lat = parseFloat(m[1]), lon = parseFloat(m[2]);
+  return (lat >= 49 && lat <= 61 && lon >= -8 && lon <= 2) ? { lat, lon } : null;
+}
+
+// ── Mobile panel ─────────────────────────────────────────────────────────────
+function isMobile() { return window.innerWidth < 768; }
+
+function showMobilePanel() {
+  const s = document.getElementById("sidebar");
+  s.classList.add("mobile-open");
+  setMobileTab("optimize");
+}
+function hideMobilePanel() {
+  const s = document.getElementById("sidebar");
+  s.classList.remove("mobile-open");
+  setMobileTab("map");
+}
+function toggleSheet() {
+  const s = document.getElementById("sidebar");
+  if (s.classList.contains("mobile-open")) hideMobilePanel();
+  else showMobilePanel();
+}
+
+function setMobileTab(tab) {
+  const tabOpt = document.getElementById("tab-optimize");
+  const tabMap = document.getElementById("tab-map");
+  if (tabOpt) tabOpt.className = "flex flex-col items-center justify-center rounded-md py-1 px-4 transition-all " +
+    (tab === "optimize" ? "text-primary bg-primary/5" : "text-zinc-500 hover:text-zinc-300");
+  if (tabMap) tabMap.className = "flex flex-col items-center justify-center rounded-md py-1 px-4 transition-all " +
+    (tab === "map" ? "text-primary bg-primary/5" : "text-zinc-500 hover:text-zinc-300");
+}
+
+// Tap map area to hide panel on mobile
+document.getElementById("map").addEventListener("click", () => { if (isMobile()) hideMobilePanel(); });
+
+// ── Leaflet map ──────────────────────────────────────────────────────────────
+const map = L.map("map", { zoomControl: false }).setView([52.5, -1.5], 7);
+L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+  attribution: '© <a href="https://carto.com">CARTO</a> © <a href="https://openstreetmap.org">OSM</a>',
+  subdomains: "abcd", maxZoom: 20,
+}).addTo(map);
+L.control.zoom({ position: "bottomleft" }).addTo(map);
+const routeLayer = L.layerGroup().addTo(map);
+const markerLayer = L.layerGroup().addTo(map);
+
+// ── Form submit ──────────────────────────────────────────────────────────────
+document.getElementById("search-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const btn = document.getElementById("submit-btn");
+  const errEl = document.getElementById("form-error");
+  errEl.classList.add("hidden");
+  if (locationPending) { errEl.textContent = "Still fetching location — wait a moment"; errEl.classList.remove("hidden"); return; }
+  btn.disabled = true;
+  showLoading("Fetching live fuel prices…");
+  const steps = ["Fetching live fuel prices…","Calculating route…","Finding best detours…","Ranking by total cost…"];
+  let stepIdx = 0;
+  const stepTimer = setInterval(() => {
+    stepIdx = Math.min(stepIdx + 1, steps.length - 1);
+    const s = document.getElementById("loading-status");
+    if (s) s.textContent = steps[stepIdx];
+  }, 4000);
+
+  const body = {
+    max_detour_minutes: parseFloat(document.getElementById("max_detour").value),
+    litres: parseFloat(document.getElementById("litres").value),
+    mpg: parseFloat(document.getElementById("mpg").value),
+    fuel_type: document.getElementById("fuel_type").value,
+  };
+
+  const startVal = document.getElementById("start").value.trim();
+  const startParsed = parseCoords(startVal);
+  if (geoCoords.start) body.start_coords = geoCoords.start;
+  else if (startParsed) body.start_coords = startParsed;
+  else body.start = startVal;
+
+  const endVal = document.getElementById("end").value.trim();
+  const endParsed = parseCoords(endVal);
+  if (geoCoords.end) body.end_coords = geoCoords.end;
+  else if (endParsed) body.end_coords = endParsed;
+  else if (endVal) body.end = endVal;
+
+  try {
+    const res = await fetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Search failed");
+    updateUrl();
+    renderResults(data);
+    // On mobile: swap to results view and show panel
+    if (isMobile()) {
+      document.getElementById("sidebar").classList.add("has-results");
+      showMobilePanel();
+    }
+  } catch (err) {
+    errEl.textContent = err.message;
+    errEl.classList.remove("hidden");
+  } finally {
+    clearInterval(stepTimer);
+    btn.disabled = false;
+    hideLoading();
+  }
+});
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+function p2pounds(p) { return `£${(p/100).toFixed(2)}`; }
+function ppl(p)      { return `${p.toFixed(1)}p`; }
+function esc(s)      { return String(s||"").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+let currentResults = [];
+let currentMarkers = [];
+
+function stationMapsUrl(r) {
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${r.lat},${r.lon}`)}`;
+}
+
+function stationShareText(r) {
+  return [
+    `${r.brand} - ${r.address}`,
+    `${ppl(r.price_p)} | ${r.extra_min} min detour | ${p2pounds(r.total_cost_p)} total`,
+    `Google Maps: ${stationMapsUrl(r)}`
+  ].join("\n");
+}
+
+async function copyStation(idx) {
+  const r = currentResults[idx];
+  if (!r) return;
+  try {
+    await navigator.clipboard.writeText(stationShareText(r));
+    showToast("Station copied with Google Maps link");
+  } catch (e) {
+    showToast("Copy failed on this device");
+  }
+}
+
+async function shareStation(idx) {
+  const r = currentResults[idx];
+  if (!r) return;
+  const text = stationShareText(r);
+  try {
+    if (navigator.share) {
+      await navigator.share({
+        title: `${r.brand} fuel station`,
+        text,
+        url: stationMapsUrl(r),
+      });
+      return;
+    }
+  } catch (e) {
+    if (e && e.name === "AbortError") return;
+  }
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+}
+
+function focusStation(idx) {
+  const r = currentResults[idx];
+  if (!r) return;
+  if (isMobile()) hideMobilePanel();
+  map.flyTo([r.lat, r.lon], 14, { duration: 1 });
+  currentMarkers[idx]?.openPopup();
+}
+
+// ── Render results ────────────────────────────────────────────────────────────
+function renderResults(data) {
+  const { baseline, results, route_geometry, resolved_start, resolved_end } = data;
+  routeLayer.clearLayers(); markerLayer.clearLayers();
+  currentResults = results || [];
+  currentMarkers = [];
+  document.getElementById("savings-badge").classList.add("hidden");
+  document.getElementById("route-stats").classList.add("hidden");
+
+  // Start/end pins
+  const bounds = [];
+  if (resolved_start) { addPin(resolved_start, "A", "#b0c6ff", "#002d6e", "Start"); bounds.push([resolved_start.lat, resolved_start.lon]); }
+  if (resolved_end)   { addPin(resolved_end,   "B", "#b0c6ff", "#002d6e", "End");   bounds.push([resolved_end.lat,   resolved_end.lon]);   }
+
+  // Route line
+  if (route_geometry) {
+    L.geoJSON(route_geometry, { style: { color:"#fff", weight:9, opacity:0.1, lineCap:"round", lineJoin:"round" } }).addTo(routeLayer);
+    const rl = L.geoJSON(route_geometry, { style: { color:"#6eaaff", weight:5, opacity:1, lineCap:"round", lineJoin:"round" } }).addTo(routeLayer);
+    try { bounds.push(...Object.values(rl.getBounds())); } catch(e) {}
+  }
+
+  // Baseline stats
+  if (baseline) {
+    document.getElementById("route-stats").classList.remove("hidden");
+    document.getElementById("stat-dist").textContent = baseline.distance_km.toFixed(0);
+    document.getElementById("stat-dur").textContent = Math.round(baseline.duration_min);
+    document.getElementById("stat-median").textContent = baseline.median_price.toFixed(1);
+    document.getElementById("header-baseline").classList.remove("hidden");
+    document.getElementById("header-baseline-val").textContent = p2pounds(baseline.cost_p);
+    // Desktop panel baseline
+    setEl("baseline-row", "hidden", false); setEl("baseline-row", "flex", true);
+    setText("baseline-price", ppl(baseline.median_price));
+    setText("baseline-cost", p2pounds(baseline.cost_p));
+    // Mobile baseline
+    document.getElementById("mobile-baseline-row")?.classList.remove("hidden");
+    setText("mobile-baseline-cost", `${ppl(baseline.median_price)} median · ${p2pounds(baseline.cost_p)} to refill`);
+  }
+
+  // Show desktop results panel (not on mobile — results go in the sheet there)
+  const panel = document.getElementById("results-panel");
+  if (!isMobile()) {
+    panel.classList.remove("hidden");
+    panel.classList.add("flex");
+    setTimeout(() => map.invalidateSize(), 50);
+  }
+
+  const noResults = !results.length;
+
+  // Update counts + nudge
+  const failed = data.routing_failed || 0;
+  let count = results.length ? `${results.length} found` : "";
+  if (failed > 0) count = (count ? count + " · " : "") + `${failed} timed out`;
+  setText("results-count", count); setText("mobile-results-count", count);
+  const nudge = results.length > 0 && results.length < 4;
+  document.getElementById("results-nudge").style.display = nudge ? "block" : "none";
+  const mNudge = document.getElementById("mobile-results-nudge");
+  if (mNudge) mNudge.style.display = nudge ? "block" : "none";
+  // Show "no results" only when there genuinely are none
+  const noResultsMsg = (failed > 0 && noResults)
+    ? `Routing service timed out for all ${failed} candidates.<br>Try again in a moment.`
+    : "No stations found.<br>Try increasing Max Detour.";
+  const noEl = document.getElementById("no-results");
+  const mNoEl = document.getElementById("mobile-no-results");
+  if (noEl) noEl.innerHTML = noResultsMsg;
+  if (mNoEl) mNoEl.innerHTML = noResultsMsg;
+  noEl.classList.toggle("hidden", !noResults);
+  noEl.classList.toggle("flex", noResults);
+  mNoEl?.classList.toggle("hidden", !noResults);
+  document.getElementById("mobile-results-header")?.classList.toggle("hidden", noResults);
+
+  if (noResults) { fitBounds(bounds); return; }
+
+  document.getElementById("savings-badge").classList.remove("hidden");
+  const bestSaving = results[0].saving_p;
+  setText("savings-total", bestSaving >= 0 ? `+${p2pounds(bestSaving)} best` : `${p2pounds(bestSaving)} vs baseline`);
+
+  // Compute heatmap colours once — shared by map markers AND list badges
+  const maxSaving = results.reduce((m,r) => Math.max(m, r.saving_p||0), 0.01);
+  const colours = results.map((r, i) => {
+    if (i === 0) return "#3fe56c";
+    // Fade from green (#3fe56c) at frac=1 down to mid-grey (#888) at frac=0
+    const frac = Math.max(0, (r.saving_p||0) / maxSaving);
+    const lightness = Math.round(35 + frac * 20);   // 35%→55%
+    const sat       = Math.round(20 + frac * 65);   // low sat when poor, high when good
+    return `hsl(135,${sat}%,${lightness}%)`;
+  });
+
+  const pumpSvg = (s) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="#000" xmlns="http://www.w3.org/2000/svg"><path d="M18 3l2 4h-2v8c0 .55-.45 1-1 1s-1-.45-1-1v-4c0-1.1-.9-2-2-2h-1V5c0-1.1-.9-2-2-2H5C3.9 3 3 3.9 3 5v16h10V11h1v4c0 1.66 1.34 3 3 3s3-1.34 3-3V7h-2L18 3zm-7 7H5V5h6v5z"/></svg>`;
+
+  // Freshness label: silent if < 24h, gray if 1-6 days, amber if 7+ days.
+  const freshness = (iso) => {
+    if (!iso) return { text: "", color: "" };
+    const ageMs = Date.now() - new Date(iso).getTime();
+    const days = Math.floor(ageMs / 86400000);
+    if (days < 1) return { text: "", color: "" };
+    const text = days === 1 ? "1 day old" : `${days} days old`;
+    const color = days >= 7 ? "#f0a548" : "#9ca3af";
+    return { text, color };
+  };
+
+  // Map markers — best station on top, A/B pins underneath everything
+  results.forEach((r, i) => {
+    const color = colours[i];
+    const size = i === 0 ? 36 : i < 3 ? 28 : 22;
+    const zOffset = 1000 - i * 100;   // rank 1 = 1000, rank 2 = 900 … rank 10 = 100
+
+    let html;
+    if (i === 0) {
+      // Best station: pump icon + double gold pulse halo
+      html = `<div style="position:relative;width:${size+16}px;height:${size+16}px;display:flex;align-items:center;justify-content:center">
+        <div class="gold-halo" style="position:absolute;inset:0;border-radius:50%"></div>
+        <div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};border:3px solid #fff;box-shadow:0 2px 10px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;transition:transform .15s;position:relative;z-index:1" onmouseenter="this.style.transform='scale(1.15)'" onmouseleave="this.style.transform='scale(1)'">${pumpSvg(15)}</div>
+      </div>`;
+    } else {
+      html = `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};border:2.5px solid rgba(255,255,255,.92);box-shadow:0 2px 6px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;transition:transform .15s" onmouseenter="this.style.transform='scale(1.2)'" onmouseleave="this.style.transform='scale(1)'">${pumpSvg(i < 3 ? 12 : 10)}</div>`;
+    }
+
+    const icon = L.divIcon({
+      className: '',
+      html,
+      iconSize: [i === 0 ? size+16 : size, i === 0 ? size+16 : size],
+      iconAnchor: [i === 0 ? (size+16)/2 : size/2, i === 0 ? (size+16)/2 : size/2],
+    });
+    const m = L.marker([r.lat, r.lon], { icon, zIndexOffset: zOffset });
+    const savingHtml = `<span style="color:${color}">${r.saving_p >= 0 ? "+" : ""}${p2pounds(r.saving_p)}</span>`;
+    const fr = freshness(r.price_updated_at);
+    const frHtml = fr.text ? `<div style="font-size:11px;color:${fr.color};margin-top:2px">⚠ price ${fr.text}</div>` : "";
+    m.bindPopup(`<div style="font-family:Inter,sans-serif;min-width:220px">
+      <strong style="color:#e5e2e1">${esc(r.brand)}</strong><br>
+      <span style="color:#888;font-size:12px">${esc(r.address)}</span><br>
+      <div style="margin-top:6px;font-size:13px"><strong>${ppl(r.price_p)}</strong> · ${r.extra_min} min detour</div>
+      <div style="font-size:13px">Total: <strong>${p2pounds(r.total_cost_p)}</strong> · ${savingHtml}</div>
+      ${frHtml}
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button type="button" onclick="copyStation(${i})" style="flex:1;background:#1f2937;border:1px solid #374151;color:#e5e2e1;border-radius:6px;padding:7px 10px;font-size:12px;cursor:pointer">Copy</button>
+        <button type="button" onclick="shareStation(${i})" style="flex:1;background:#3fe56c;border:1px solid #3fe56c;color:#003912;border-radius:6px;padding:7px 10px;font-size:12px;font-weight:700;cursor:pointer">Share map</button>
+      </div>
+    </div>`);
+    m.addTo(markerLayer);
+    currentMarkers[i] = m;
+    bounds.push([r.lat, r.lon]);
+  });
+
+  fitBounds(bounds);
+
+  // Build station row HTML — badge colour matches map pin
+  const rowsHtml = results.map((r, i) => {
+    const color = colours[i];
+    const miles = (r.extra_km * 0.621371).toFixed(1);
+    // Derive a readable bg by lowering opacity of the heatmap colour
+    const savingBadge = `<span style="color:${color};border:1px solid ${color};background:${color}1a" class="text-[10px] font-grotesk font-bold px-2 py-0.5 rounded-sm uppercase whitespace-nowrap">${r.saving_p >= 0 ? "Save " : ""}${p2pounds(Math.abs(r.saving_p))}</span>`;
+    const fr = freshness(r.price_updated_at);
+    const frHtml = fr.text ? `<span class="text-[10px] ml-1" style="color:${fr.color}">· ${fr.text}</span>` : "";
+    return `<div class="flex items-center justify-between px-4 py-3 hover:bg-primary/5 active:bg-primary/10 cursor-pointer transition-colors" onclick="focusStation(${i})">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-2 h-8 rounded-full flex-shrink-0" style="background:${color}"></div>
+        <div class="min-w-0">
+          <p class="text-sm font-bold text-on-surface truncate">${esc(r.brand)}</p>
+          <p class="text-[11px] text-zinc-500 truncate">${esc(r.address)}</p>
+          <p class="font-data-tabular text-xs text-on-surface">${ppl(r.price_p)} · ${miles} mi · ${r.extra_min} min${frHtml}</p>
+        </div>
+      </div>
+      <div class="text-right flex-shrink-0 ml-3">
+        <div>${savingBadge}</div>
+        <div class="flex justify-end gap-1.5 mt-2">
+          <button type="button" onclick="event.stopPropagation();copyStation(${i})" class="text-[10px] font-grotesk px-2 py-1 rounded-sm border border-zinc-700 text-zinc-300 hover:border-zinc-500 hover:text-on-surface transition-colors">Copy</button>
+          <button type="button" onclick="event.stopPropagation();shareStation(${i})" class="text-[10px] font-grotesk px-2 py-1 rounded-sm bg-primary/10 border border-primary/40 text-primary hover:bg-primary/15 transition-colors">Share map</button>
+        </div>
+      </div>
+    </div>`;
+  }).join("");
+
+  document.getElementById("results-list").innerHTML = rowsHtml;
+  const mList = document.getElementById("mobile-results-list");
+  if (mList) mList.innerHTML = rowsHtml;
+}
+
+function addPin(coord, label, bg, fg, title) {
+  const icon = L.divIcon({
+    className: "",
+    html: `<div style="width:34px;height:34px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${bg};border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center">
+      <span style="transform:rotate(45deg);font-size:12px;font-weight:800;color:${fg};font-family:Inter,sans-serif">${label}</span>
+    </div>`,
+    iconSize: [34,34], iconAnchor: [17,34],
+  });
+  L.marker([coord.lat, coord.lon], { icon, zIndexOffset: -500 })
+    .bindPopup(`<div style="font-family:Inter,sans-serif"><strong style="color:${bg}">${title}</strong><br>
+      <span style="color:#888;font-size:12px">${coord.lat.toFixed(5)}, ${coord.lon.toFixed(5)}</span><br>
+      <span style="font-size:11px;color:#aaa">Not right? Re-enter your location</span></div>`)
+    .addTo(routeLayer);
+}
+
+function fitBounds(bounds) {
+  if (!bounds.length) return;
+  try {
+    map.fitBounds(L.latLngBounds(bounds.map(b => Array.isArray(b) ? b : [b.lat, b.lng])), { padding:[60,60], maxZoom:13 });
+  } catch(e) {}
+}
+
+function showMobileForm() {
+  document.getElementById("sidebar").classList.remove("has-results");
+  showMobilePanel();
+}
+
+function setEl(id, cls, remove) { document.getElementById(id)?.classList[remove ? "remove" : "add"](cls); }
+function setText(id, t) { const el = document.getElementById(id); if (el) el.textContent = t; }
+
+function showLoading(msg) {
+  const icon = document.getElementById("submit-icon");
+  const label = document.getElementById("submit-label");
+  const status = document.getElementById("loading-status");
+  if (icon) { icon.textContent = "sync"; icon.classList.add("animate-spin"); }
+  if (label) label.textContent = "Optimizing…";
+  if (status) { status.textContent = msg; status.classList.remove("hidden"); }
+}
+function hideLoading() {
+  const icon = document.getElementById("submit-icon");
+  const label = document.getElementById("submit-label");
+  const status = document.getElementById("loading-status");
+  if (icon) { icon.textContent = "bolt"; icon.classList.remove("animate-spin"); }
+  if (label) label.textContent = "RUN OPTIMIZER";
+  if (status) status.classList.add("hidden");
+}
+
+// ── Health panel ─────────────────────────────────────────────────────────────
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 3500);
+}
+
+async function showStatus() {
+  showToast("Checking data…");
+  try {
+    const r = await fetch("/api/health"), d = await r.json();
+    const dot = document.getElementById("status-dot");
+    dot.className = `w-2 h-2 rounded-full ${d.stations_loaded > 0 ? "bg-primary" : "bg-red-500"}`;
+    const src = d.fuel_finder_authed ? "live API" : "public feeds";
+    showToast(`${(d.stations_loaded||0).toLocaleString()} stations loaded from ${src}`);
+  } catch(e) { showToast("Could not reach server"); }
+}
+
+showStatus();
+
+// ── URL params ────────────────────────────────────────────────────────────────
+function loadFromUrl() {
+  const p = new URLSearchParams(location.search);
+  if (p.has("start"))  document.getElementById("start").value  = p.get("start");
+  if (p.has("end"))    document.getElementById("end").value    = p.get("end");
+  if (p.has("detour")) {
+    document.getElementById("max_detour").value = p.get("detour");
+    document.getElementById("detour-label").textContent = p.get("detour") + " mins";
+  }
+  if (p.has("litres")) document.getElementById("litres").value = p.get("litres");
+  if (p.has("mpg"))    document.getElementById("mpg").value    = p.get("mpg");
+  if (p.has("fuel"))   document.getElementById("fuel_type").value = p.get("fuel").toUpperCase();
+  if (p.has("start") || p.has("end")) {
+    document.getElementById("search-form").requestSubmit();
+  }
+}
+
+function updateUrl() {
+  const p = new URLSearchParams();
+  const start = document.getElementById("start").value.trim();
+  const end   = document.getElementById("end").value.trim();
+  if (start) p.set("start",  start);
+  if (end)   p.set("end",    end);
+  p.set("detour",  document.getElementById("max_detour").value);
+  p.set("litres",  document.getElementById("litres").value);
+  p.set("mpg",     document.getElementById("mpg").value);
+  p.set("fuel",    document.getElementById("fuel_type").value);
+  history.pushState(null, "", "?" + p.toString());
+}
+
+loadFromUrl();
+</script>
+</body>
+</html>

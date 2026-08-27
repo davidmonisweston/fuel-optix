@@ -1,0 +1,18 @@
+.env
+.cache/
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+
+# secrets / local artefacts
+cert.pem
+key.pem
+server.log
+*.out
+node_modules/
+

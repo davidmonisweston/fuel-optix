@@ -1,0 +1,12 @@
+import { webkit, devices } from "playwright";
+const browser = await webkit.launch();
+const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+const page = await ctx.newPage();
+await page.goto("https://fuel.informededucation.com/?cb=" + Date.now(), { waitUntil: "networkidle" });
+await page.waitForTimeout(1500);
+await page.screenshot({ path: "C:/Users/David/OneDrive/Documents/Claude/Projects/petrolprice/tests/final_initial.png" });
+await page.tap("#tab-optimize");
+await page.waitForTimeout(1500);
+await page.screenshot({ path: "C:/Users/David/OneDrive/Documents/Claude/Projects/petrolprice/tests/final_after.png" });
+console.log("done");
+await browser.close();

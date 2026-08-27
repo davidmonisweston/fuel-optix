@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FuelOptix — Stop Paying for Fuel You Don't Need</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; }
+  html, body { font-family: 'Helvetica Neue', Arial, sans-serif; color: #1a1a1a; font-size: 10.5pt; line-height: 1.45; }
+  body { margin: 0; }
+  h1 { font-size: 22pt; line-height: 1.15; margin: 0 0 6pt 0; letter-spacing: -0.4pt; }
+  h2 { font-size: 12.5pt; margin: 18pt 0 6pt 0; letter-spacing: -0.2pt; color: #0f172a; border-bottom: 1px solid #e5e5e5; padding-bottom: 3pt; }
+  h3 { font-size: 11pt; margin: 12pt 0 4pt 0; color: #0f172a; }
+  p { margin: 4pt 0; }
+  ul { margin: 4pt 0 4pt 18pt; padding: 0; }
+  li { margin: 2pt 0; }
+  strong { color: #0f172a; }
+  em { color: #475569; font-style: italic; }
+  .lede { font-size: 11pt; color: #334155; margin: 4pt 0 10pt 0; }
+  .subj { font-size: 10pt; color: #64748b; margin: 0 0 16pt 0; }
+  .subj strong { color: #1a1a1a; }
+  table { border-collapse: collapse; width: 100%; margin: 6pt 0 8pt; font-size: 10pt; }
+  th, td { border: 1px solid #e5e5e5; padding: 5pt 8pt; text-align: left; vertical-align: top; }
+  th { background: #f8fafc; font-weight: 600; color: #0f172a; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .callout { background: #f8fafc; border-left: 3px solid #16a34a; padding: 8pt 12pt; margin: 8pt 0; border-radius: 2px; }
+  .callout strong { color: #14532d; }
+  pre { background: #0f172a; color: #e5e5e5; padding: 10pt 12pt; font-family: 'Consolas', 'Menlo', monospace; font-size: 9pt; line-height: 1.4; border-radius: 3px; margin: 6pt 0; white-space: pre-wrap; word-break: break-word; }
+  .footer { border-top: 1px solid #e5e5e5; margin-top: 18pt; padding-top: 10pt; font-size: 9pt; color: #64748b; }
+  .footer strong { color: #1a1a1a; }
+  .small { font-size: 9pt; color: #64748b; }
+  .accent { color: #16a34a; font-weight: 700; }
+  .keep-together { page-break-inside: avoid; }
+  .twocol { display: grid; grid-template-columns: 1fr 1fr; gap: 10pt 16pt; margin: 4pt 0; }
+  .twocol h3 { margin-top: 0; }
+  .twocol ul { margin-top: 2pt; }
+</style>
+</head>
+<body>
+
+<p class="subj"><strong>Subject line:</strong> Tell me what your fleet would have saved last quarter — before you commit a penny.</p>
+
+<h1>Stop Paying for Fuel You Don't Need</h1>
+<p class="lede">A route-aware fuelling API that ranks stations by <strong>true total cost</strong> — pump price plus fuel burned on the detour — and integrates alongside your existing fuel cards, telematics, and dispatch.</p>
+
+<h2>The starting point</h2>
+<p>UK pump prices vary by 20–30+ pence per litre between forecourts within a few miles of each other. Fuel-card data tells you about that variance <em>after</em> the spend. We tell drivers <em>before</em>.</p>
+<p>How much that's worth depends on your operation. We won't quote a percentage on this page because it varies enormously between fleets — a depot-fuelled HGV operation on a fixed Esso card already captures most of the available saving; a long-tail van fleet with open card acceptance often does not. The honest answer is "let's measure yours."</p>
+
+<h2>The offer that opens this conversation</h2>
+<p>Send us your last quarter of fuel-card transactions (CSV is fine, anonymised by us under DPA before analysis). We'll run each filling event through our model against the route the driver was on that day, and return:</p>
+<ul>
+  <li><strong>Per transaction:</strong> the station they used, the cheapest viable alternative within X minutes' detour on their actual route, the price gap, and the net saving after detour fuel + driver time.</li>
+  <li><strong>Aggregated:</strong> total addressable saving for the quarter, segmented by depot, vehicle class, and card network.</li>
+  <li><strong>Excluded:</strong> the fills our model wouldn't change (HGV-only sites, cards not accepted at the cheaper option, out-of-hours, etc.) — so the headline number is conservative, not aspirational.</li>
+</ul>
+<p><strong>The output is yours to keep whether you sign or not.</strong> Most fleets discover the addressable saving is materially smaller than fuel-saving vendors imply, and they trust the eventual pilot more for it.</p>
+
+<h2>Worked example (illustrative — your numbers will differ)</h2>
+<div class="callout keep-together">
+A diesel van, Watford to Lewes, 75 miles. Fleet card accepts the alternative. Our model returns Esso at 149.9p E10 with a 3.86 km extra distance vs. the direct route, 4 minutes added.<br>
+&nbsp;&nbsp;• Pump saving on 40 L vs. local median (157.9p): <strong>£3.20</strong><br>
+&nbsp;&nbsp;• Detour fuel cost (3.86 km at 35 mpg, 150p/L): <strong>≈ £0.47</strong><br>
+&nbsp;&nbsp;• Driver time at 4 min &times; £18/hr loaded: <strong>≈ £1.20</strong><br>
+&nbsp;&nbsp;• <strong>Net: £1.53 saving on this fill.</strong><br>
+Below break-even thresholds (e.g. detour &gt; 6 min, driver-time-loaded fleets), the model recommends staying on the original station. We surface this honestly.
+</div>
+
+<h2 class="keep-together">What we model — and what we don't</h2>
+<div class="twocol keep-together">
+<div>
+<h3>What's modelled today</h3>
+<ul>
+  <li>Live UK statutory price data (gov.uk Fuel Finder, 30-min freshness mandate)</li>
+  <li>Per-station fuel grades: E10, E5, B7 (regular diesel), B7 Premium</li>
+  <li>True total cost: pump + detour fuel + driver time</li>
+  <li>Stale-data filtering (we drop entries &gt;30 days old as untrusted)</li>
+  <li>Configurable detour cap (driver-time threshold)</li>
+</ul>
+</div>
+<div>
+<h3>What's <em>not</em> modelled (yet)</h3>
+<ul>
+  <li>HGV access, canopy height, parking, queue length</li>
+  <li>Fuel card network acceptance per station</li>
+  <li>Opening hours / out-of-hours fuelling</li>
+  <li>AdBlue availability, bunkered/depot fuelling windows</li>
+  <li>Driver compliance — we recommend, you enforce via dispatch</li>
+</ul>
+</div>
+</div>
+<p class="small">For each gap above, our pilot scoping call agrees how to handle it: filter by your card network's site list, exclude HGV-incompatible sites by class, etc. We don't pretend the API solves these — we provide the cheapest-stop layer, you compose it with your existing constraints.</p>
+
+<h2>Why the data is finally good enough</h2>
+<p>The CMA's statutory <strong>Fuel Finder scheme went live 2 February 2026</strong>. Public petrol/diesel forecourts must publish prices within 30 minutes of any change; CMA enforcement (with fines for non-compliance) is prioritised from <strong>1 May 2026</strong>. Our pipeline integrates the gov.uk API directly. The voluntary pre-2026 retailer feeds (which most consumer apps still use) miss Shell, Texaco, Gulf, and most independents — the new scheme covers all of them. Note: B2B bunker networks and some private-sale forecourts sit outside the scheme.</p>
+
+<h2>What plugs in where</h2>
+<p>One HTTPS API: <code>POST /api/route</code> with start, end, vehicle MPG, fuel grade, optional card-network whitelist. Response: ranked list of viable stops with extra distance, extra time, pump price, and net saving. Typical integration patterns we've seen:</p>
+<ul>
+  <li><strong>In-cab driver app</strong> — surface 1–3 alternatives at the moment a driver checks fuel. Lowest-friction; relies on driver compliance.</li>
+  <li><strong>Pre-dispatch in your routing/TMS</strong> — Microlise, Geotab, Verizon Connect, Webfleet, your in-house system — adjust the planned route to include the recommended stop. Highest yield; needs an integration sprint.</li>
+  <li><strong>Post-trip analytics overlay</strong> — feed your fuel-card CSV through our endpoint daily and surface "we could have saved X if you'd used station Y" reports. No driver behaviour change required; useful for measuring opportunity cost before committing to in-cab rollout.</li>
+</ul>
+
+<h2>Pilot — definitions, not slogans</h2>
+<p>Pilots run for <strong>30 days, free</strong>, against up to 200 vehicles or one depot. We define "net-positive" precisely:</p>
+<ul>
+  <li><strong>Measurement basis:</strong> savings vs. card invoice price (rebated/negotiated where applicable), <em>not</em> headline pump price.</li>
+  <li><strong>Counted as saving:</strong> per-fill price gap × litres, less detour fuel, less driver-time at your loaded hourly rate.</li>
+  <li><strong>Excluded:</strong> integration cost (we provide spec + sample code; your IT time is on you), recommendations the driver/TMS overrode, out-of-network fills, HGV-incompatible recommendations.</li>
+  <li><strong>Termination:</strong> walk away at any time during the pilot. No auto-renewal on production tier; 30-day notice.</li>
+</ul>
+
+<h2>Pricing (production tiers, after a successful pilot)</h2>
+<table class="keep-together">
+  <tr><th>Fleet size</th><th>Monthly</th><th>Notes</th></tr>
+  <tr><td>Up to 100 vehicles</td><td class="num">£199</td><td>Single depot, single card network</td></tr>
+  <tr><td>100 – 500 vehicles</td><td class="num">£499</td><td>Multi-depot, multi-card</td></tr>
+  <tr><td>500 – 2,000 vehicles</td><td class="num">£1,499</td><td>+ DPA, audit log, 99.5% uptime SLA</td></tr>
+  <tr><td>2,000+ vehicles</td><td class="num">Bespoke</td><td>Per-vehicle/year, indemnity terms</td></tr>
+</table>
+<p class="small">Annual prepay: two months free. We're explicit on what's <em>not</em> in this price: indemnity for routing-induced incidents (excluded — we're a recommender, not a router of record), 24/7 phone support (business hours weekdays), or custom data feeds beyond the gov.uk API.</p>
+
+<h2>What we'd ask before any pilot</h2>
+<ul>
+  <li>Vehicle mix (vans / 7.5T / HGV / mixed) and typical daily mileage profile</li>
+  <li>Fuel-card networks in use and their site-acceptance lists</li>
+  <li>Depot bunkering / planned fuelling policy if any</li>
+  <li>Last quarter's transaction CSV for the offline analysis</li>
+  <li>Who owns driver-app changes (you, your TMS vendor, or us)</li>
+</ul>
+
+<div class="footer">
+  <p><strong>Book a 30-minute call →</strong> &nbsp; you@example.com &nbsp; · &nbsp; fuel.informededucation.com</p>
+  <p>FuelOptix · David Weston</p>
+</div>
+
+</body>
+</html>
