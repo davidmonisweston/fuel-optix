@@ -31,7 +31,7 @@ routing.init(os.getenv("OSRM_BASE_URL", "https://router.project-osrm.org"))
 fuel_finder.init(
     client_id=os.getenv("FUEL_FINDER_CLIENT_ID", ""),
     client_secret=os.getenv("FUEL_FINDER_CLIENT_SECRET", ""),
-    base_url=os.getenv("FUEL_FINDER_BASE_URL", "https://api.fuelfinder.service.gov.uk"),
+    base_url=os.getenv("FUEL_FINDER_BASE_URL", "https://www.developer.fuel-finder.service.gov.uk"),
     cache_ttl=int(os.getenv("CACHE_TTL_SECONDS", "600")),
 )
 

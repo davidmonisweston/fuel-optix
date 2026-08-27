@@ -277,10 +277,14 @@ Proxies `https://fuel.informededucation.com` → `http://127.0.0.1:5001`
   the map empty with no error shown.
 - **Tailwind CDN doesn't process dynamically-injected class names** (e.g. via
   `innerHTML`). Use inline `style=` for dynamic colours/sizes in generated HTML.
-- **The Fuel Finder API host is settled** — `https://www.developer.fuel-finder.service.gov.uk`,
-  set as `FUEL_FINDER_BASE_URL` in the server's `.env` and confirmed working in
-  production. Note the code default in `server.py` is still
-  `https://api.fuelfinder.service.gov.uk`, which **does not resolve at all**
-  (NXDOMAIN) — the `.env` value is the only reason the API path works. `_api_get()`
-  tries a single host, not several, so dropping that line from `.env` silently
-  degrades the app to CMA feeds with no error.
+- **The Fuel Finder API host is settled** — `https://www.developer.fuel-finder.service.gov.uk`.
+  It is both the `server.py` default and the `FUEL_FINDER_BASE_URL` value in `.env`.
+  Until Aug 2026 the code default was `https://api.fuelfinder.service.gov.uk`, which
+  **does not resolve at all** (NXDOMAIN), so only the `.env` line kept the API path
+  alive and a fresh setup from `.env.example` silently got CMA feeds instead. Both are
+  fixed. The failure mode is worth remembering: `_api_get()` tries a single host, not
+  several, and `_fetch_stations()` catches the error and falls through to the CSV and
+  CMA paths. So a bad host never surfaces as an exception or a failed request — it
+  shows up as *fewer stations*, plus a `API fetch failed (…), trying CSV fallback`
+  warning in `journalctl -u petrolprice`. ~8,000 stations means the API path is live;
+  ~2,600 means it silently fell back.
