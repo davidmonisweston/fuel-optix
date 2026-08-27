@@ -454,9 +454,12 @@ document.getElementById("map").addEventListener("click", () => { if (isMobile())
 
 // ── Leaflet map ──────────────────────────────────────────────────────────────
 const map = L.map("map", { zoomControl: false }).setView([52.5, -1.5], 7);
-L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-  attribution: '© <a href="https://carto.com">CARTO</a> © <a href="https://openstreetmap.org">OSM</a>',
-  subdomains: "abcd", maxZoom: 20,
+// Esri World Street Map. Note {y}/{x} order — Esri's, not Leaflet's usual {x}/{y}.
+// Was CARTO Voyager until Aug 2026, when CARTO began stamping unkeyed tiles
+// "API KEY REQUIRED"; their key is trial-only, so this is the keyless replacement.
+L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+  attribution: '© <a href="https://www.esri.com">Esri</a> © <a href="https://openstreetmap.org">OSM</a>',
+  maxZoom: 19,
 }).addTo(map);
 L.control.zoom({ position: "bottomleft" }).addTo(map);
 const routeLayer = L.layerGroup().addTo(map);

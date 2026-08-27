@@ -51,31 +51,51 @@ The cert is generated automatically on first run by `gen_cert.py` and saved as
 
 ## Server access
 
-**Host:** `141.147.118.120` — Oracle Cloud Ubuntu 22.04 LTS  
-**SSH key:** `C:\Users\David\Downloads\ssh-key-2026-04-06 (1).key`  
+**Host:** `132.145.68.250` (`pa-arm`) — Oracle Cloud Ubuntu 24.04.4 LTS, **aarch64**, Python 3.12  
+**SSH key:** `~/.ssh/oracle.key` (passphrase-protected — see below)  
 **App directory:** `/var/www/petrolprice/`  
 **Service:** `petrolprice.service` (systemd, runs as `ubuntu`)  
 **Web server:** Apache2 (reverse proxy → gunicorn on port 5001)  
-**Other sites on same box:** briefhound, westons, andybutterfield, wordpress
+**Other sites on same box:** briefhound, westons, andybutterfield, wordpress,
+teamuk, dottodotcoaching, language.informededucation.com
+
+> **Moved Aug 2026.** This app used to live on `141.147.118.120`, an x86 Ubuntu
+> 22.04 micro. That box is decommissioned — its `petrolprice` service was stopped
+> and disabled on 24 Aug 2026 and the instance is being terminated. Deploying
+> there now publishes into a void with no error. The migration record lives in
+> the `daily-pa` repo: `memory/project_arm_migration.md` and
+> `memory/reference_vps_ssh_access.md`.
+
+**The SSH key has a passphrase**, so non-interactive `ssh`/`scp` fails with
+`Permission denied (publickey)` unless an agent is loaded first:
 
 ```bash
+. ~/.ssh/agent.env        # note the leading dot-space
+```
+
+If that file is missing or the agent holds no identities, run
+`ssh-add ~/.ssh/oracle.key` in a **new** WSL window.
+
+```bash
+. ~/.ssh/agent.env            # load the passphrase-protected key once per session
+
 # SSH in
-ssh -i "C:\Users\David\Downloads\ssh-key-2026-04-06 (1).key" ubuntu@141.147.118.120
+ssh ubuntu@132.145.68.250
 
 # Deploy a changed Python file
-scp -i "C:\Users\David\Downloads\ssh-key-2026-04-06 (1).key" myfile.py ubuntu@141.147.118.120:/var/www/petrolprice/
+scp myfile.py ubuntu@132.145.68.250:/var/www/petrolprice/
 
-# Deploy the frontend (no restart needed — Apache serves static files directly)
-scp -i "C:\Users\David\Downloads\ssh-key-2026-04-06 (1).key" static/index.html ubuntu@141.147.118.120:/var/www/petrolprice/static/
+# Deploy the frontend (no restart needed — Flask reads index.html from disk per request)
+scp static/index.html ubuntu@132.145.68.250:/var/www/petrolprice/static/
 
 # Restart the service (needed after any .py change)
-ssh ... "sudo systemctl restart petrolprice"
+ssh ubuntu@132.145.68.250 "sudo systemctl restart petrolprice"
 
 # Watch live logs
-ssh ... "journalctl -u petrolprice -f"
+ssh ubuntu@132.145.68.250 "journalctl -u petrolprice -f"
 
 # Check service status
-ssh ... "sudo systemctl status petrolprice --no-pager"
+ssh ubuntu@132.145.68.250 "sudo systemctl status petrolprice --no-pager"
 ```
 
 **Deployment rule of thumb:**
@@ -92,7 +112,11 @@ ssh ... "sudo systemctl status petrolprice --no-pager"
 - **Token endpoint:** `POST /api/v1/oauth/generate_access_token`
 - **Data endpoints:** `GET /api/v1/pfs` (stations), `GET /api/v1/pfs/fuel-prices`
 - **Fair-use limit:** average ≤ 1 call per 5 minutes → cache TTL is 1800s (30 min)
-- **Credentials:** stored in `/var/www/petrolprice/.env` (currently empty — falls back to CMA feeds)
+- **Credentials:** stored in `/var/www/petrolprice/.env` — **set and working in
+  production.** `/api/health` returns `fuel_finder_authed: true` and ~8,000 stations;
+  the CMA fallback yields ~2,600, so the station count tells you which path is live.
+  Local dev has no `.env` credentials and therefore uses the CMA feeds.
+- **Base URL in use:** `https://www.developer.fuel-finder.service.gov.uk`
 - **Register at:** https://www.developer.fuel-finder.service.gov.uk
 
 ### 2. CMA per-retailer JSON feeds (fallback, no auth)
@@ -119,6 +143,30 @@ location: {latitude, longitude}, prices: {E10, E5, B7, SDV}}]}`. Yields ~3000 st
 - `GET https://nominatim.openstreetmap.org/search?q={q}&format=json&countrycodes=gb`
 - Requires `User-Agent` header (set in .env as `NOMINATIM_USER_AGENT`)
 - Geocode results cached 30 days
+
+### 6. Esri World Street Map (basemap tiles)
+- `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}`
+- **No API key, no account.** Note the `{y}/{x}` order — Esri's, not Leaflet's
+  usual `{x}/{y}`. Getting this backwards silently serves the wrong part of the
+  world rather than erroring.
+- `maxZoom` is 19. Harmless: the app never zooms past 14 itself (`flyTo` uses 14,
+  `fitBounds` caps at 13); 19 is only reachable by manual pinch/scroll.
+- No retina (`{r}`) variant and no `{s}` subdomain sharding, unlike the old CARTO URL.
+- Licence caveat: Esri's terms nominally expect an ArcGIS account for production
+  use. Keyless use through Leaflet is widespread and untroubled, but it is
+  tolerated rather than explicitly granted. If that ever becomes a problem, the
+  fallback is **OpenFreeMap** (`https://tiles.openfreemap.org/styles/positron`) —
+  explicitly free forever, no key, no limits, and self-hostable on pa-arm — but it
+  is vector, so it needs MapLibre GL (+223KB gzipped over plain Leaflet).
+
+**Why not CARTO Voyager (the original choice):** in Aug 2026 CARTO began baking an
+`API KEY REQUIRED` watermark into unkeyed basemap tiles. They still return HTTP 200
+with a valid PNG, so nothing errors and no log line appears — the stamp is simply
+part of the image. A carto.com free account issues a key but it is a **14-day
+trial**, and testing showed the key did not lift the watermark anyway (verified on
+a cache-MISS tile, so not a stale-CDN artefact). Note the CDN caches ignoring the
+query string, so `?api_key=` experiments on popular tiles return the cached unkeyed
+object — test on obscure tiles or the result is meaningless.
 
 ---
 
@@ -150,7 +198,8 @@ Colours are computed once and shared between map markers and results-list badges
 
 Single file, no build step. Uses:
 - **Tailwind CSS CDN** — `https://cdn.tailwindcss.com?plugins=forms,container-queries`
-- **Leaflet 1.9.4** — map rendering, CartoDB Voyager tiles
+- **Leaflet 1.9.4** — map rendering, Esri World Street Map tiles (keyless — see
+  External services 6, including the `{z}/{y}/{x}` order gotcha)
 - **Material Symbols Outlined** — icons (loaded from Google Fonts)
 - **Inter + Space Grotesk** — typography
 
@@ -202,7 +251,7 @@ real search doesn't pay the fetch cost.
 [Service]
 User=ubuntu
 WorkingDirectory=/var/www/petrolprice
-ExecStart=/var/www/petrolprice/.venv/bin/gunicorn --bind 127.0.0.1:5001 --workers 2 --timeout 120 server:app
+ExecStart=/var/www/petrolprice/.venv/bin/gunicorn --bind 127.0.0.1:5001 --workers 1 --timeout 120 server:app
 EnvironmentFile=/var/www/petrolprice/.env
 ```
 
@@ -218,16 +267,20 @@ Proxies `https://fuel.informededucation.com` → `http://127.0.0.1:5001`
 - **OSRM public demo is slow from cloud IPs.** Keep `max_candidates ≤ 10` and
   `timeout ≤ 5s`. If searches are timing out, reduce further or swap to a self-hosted
   OSRM instance (`OSRM_BASE_URL` in .env).
-- **Two gunicorn workers both pre-warm on startup.** They race to write the station
-  cache simultaneously. This is harmless (diskcache handles concurrent writes) but
-  you'll see duplicate log lines.
+- **Production runs a single gunicorn worker** (`--workers 1`), so there is only one
+  pre-warm on startup. If you ever raise the worker count, each worker pre-warms and
+  they race to write the station cache — harmless, since diskcache handles concurrent
+  writes, but you'll see duplicate log lines.
 - **The `mobile-results-view` div is `display:none` on desktop via CSS.** If you add
   new mobile-only element IDs, guard all JS references with `?.` optional chaining or
   `if (el)` checks — a missing element will crash `renderResults` silently and leave
   the map empty with no error shown.
 - **Tailwind CDN doesn't process dynamically-injected class names** (e.g. via
   `innerHTML`). Use inline `style=` for dynamic colours/sizes in generated HTML.
-- **Fuel Finder API host is uncertain.** The spec mentions
-  `https://api.fuelfinder.service.gov.uk` but the HA community integration uses
-  `/api/v1/...` paths. The `_api_get()` function tries both. Log the first raw API
-  response to verify field names before tightening the normaliser.
+- **The Fuel Finder API host is settled** — `https://www.developer.fuel-finder.service.gov.uk`,
+  set as `FUEL_FINDER_BASE_URL` in the server's `.env` and confirmed working in
+  production. Note the code default in `server.py` is still
+  `https://api.fuelfinder.service.gov.uk`, which **does not resolve at all**
+  (NXDOMAIN) — the `.env` value is the only reason the API path works. `_api_get()`
+  tries a single host, not several, so dropping that line from `.env` silently
+  degrades the app to CMA feeds with no error.
