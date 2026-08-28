@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FuelOptix Launch Readiness</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* ── Tokens: complete light palette on bare :root ───────────────────────── */
+:root {
+  --ground:      #F5F7FA;
+  --surface:     #FFFFFF;
+  --surface-alt: #EDF1F6;
+  --ink:         #121924;
+  --ink-mid:     #3D4A5C;
+  --ink-mute:    #5E6B7D;
+  --rule:        #D9E1EA;
+  --rule-soft:   #E8EDF3;
+  --accent:      #0B4DA2;
+  --accent-soft: #E4EDFA;
+  --crit:        #B5322A;
+  --crit-soft:   #FBE9E7;
+  --high:        #96590A;
+  --high-soft:   #FBF0DC;
+  --med:         #2A6480;
+  --med-soft:    #E5F0F6;
+  --ok:          #1B6B44;
+  --ok-soft:     #E3F3EA;
+  --shadow:      0 1px 2px rgba(18,25,36,.06), 0 4px 14px rgba(18,25,36,.05);
+}
+/* System dark (no explicit stamp) — redefine tokens only */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground:      #0C1117;
+    --surface:     #141B24;
+    --surface-alt: #1B242F;
+    --ink:         #E2E9F1;
+    --ink-mid:     #B3C0CF;
+    --ink-mute:    #8B9AAC;
+    --rule:        #24303D;
+    --rule-soft:   #1C2531;
+    --accent:      #7DB0F7;
+    --accent-soft: #16263C;
+    --crit:        #F08479;
+    --crit-soft:   #341916;
+    --high:        #DFA352;
+    --high-soft:   #33260F;
+    --med:         #74B6D8;
+    --med-soft:    #14262F;
+    --ok:          #5DC78D;
+    --ok-soft:     #10291D;
+    --shadow:      0 1px 2px rgba(0,0,0,.4), 0 4px 14px rgba(0,0,0,.3);
+  }
+}
+/* Explicit dark stamp wins in the other direction */
+:root[data-theme="dark"] {
+  --ground:      #0C1117;
+  --surface:     #141B24;
+  --surface-alt: #1B242F;
+  --ink:         #E2E9F1;
+  --ink-mid:     #B3C0CF;
+  --ink-mute:    #8B9AAC;
+  --rule:        #24303D;
+  --rule-soft:   #1C2531;
+  --accent:      #7DB0F7;
+  --accent-soft: #16263C;
+  --crit:        #F08479;
+  --crit-soft:   #341916;
+  --high:        #DFA352;
+  --high-soft:   #33260F;
+  --med:         #74B6D8;
+  --med-soft:    #14262F;
+  --ok:          #5DC78D;
+  --ok-soft:     #10291D;
+  --shadow:      0 1px 2px rgba(0,0,0,.4), 0 4px 14px rgba(0,0,0,.3);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: "Source Sans 3", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 17px;
+  line-height: 1.6;
+}
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px 96px; }
+
+h1, h2, h3, h4 {
+  font-family: Archivo, ui-sans-serif, system-ui, sans-serif;
+  text-wrap: balance;
+  margin: 0;
+  letter-spacing: -0.015em;
+}
+code, .mono, td.num { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+/* ── Masthead ───────────────────────────────────────────────────────────── */
+.masthead {
+  border-bottom: 2px solid var(--ink);
+  padding: 56px 0 22px;
+  margin-bottom: 40px;
+}
+.eyebrow {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11.5px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 14px;
+}
+.masthead h1 { font-size: clamp(34px, 6vw, 52px); font-weight: 700; line-height: 1.04; }
+.standfirst {
+  margin: 16px 0 0;
+  font-size: 19px;
+  color: var(--ink-mid);
+  max-width: 64ch;
+}
+.byline {
+  margin-top: 20px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  color: var(--ink-mute);
+  display: flex; flex-wrap: wrap; gap: 8px 20px;
+}
+
+/* ── Metric strip ───────────────────────────────────────────────────────── */
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: 1px;
+  background: var(--rule);
+  border: 1px solid var(--rule);
+  margin: 0 0 48px;
+}
+.metric { background: var(--surface); padding: 18px 20px; }
+.metric .v {
+  font-family: Archivo, sans-serif;
+  font-size: 30px; font-weight: 700; line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.metric .v.bad { color: var(--crit); }
+.metric .k {
+  font-size: 13px; color: var(--ink-mute); margin-top: 5px; line-height: 1.35;
+}
+
+/* ── Sections ───────────────────────────────────────────────────────────── */
+section { margin: 0 0 56px; }
+.sec-head {
+  display: flex; align-items: baseline; gap: 14px;
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 10px; margin-bottom: 26px;
+}
+.sec-head h2 { font-size: 25px; font-weight: 600; }
+.sec-tag {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--ink-mute); margin-left: auto; white-space: nowrap;
+}
+p { margin: 0 0 16px; max-width: 68ch; }
+h3 { font-size: 19px; font-weight: 600; margin: 30px 0 10px; }
+a { color: var(--accent); }
+
+/* ── Callout: the headline finding ──────────────────────────────────────── */
+.headline {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-left: 5px solid var(--crit);
+  padding: 26px 28px;
+  box-shadow: var(--shadow);
+  margin-bottom: 48px;
+}
+.headline h2 { font-size: 23px; font-weight: 700; margin-bottom: 12px; }
+.headline p:last-child { margin-bottom: 0; }
+
+/* ── Code blocks ────────────────────────────────────────────────────────── */
+pre {
+  background: var(--surface-alt);
+  border: 1px solid var(--rule-soft);
+  border-radius: 3px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 13px;
+  line-height: 1.65;
+  margin: 0 0 18px;
+  color: var(--ink-mid);
+}
+pre b { color: var(--ink); font-weight: 600; }
+pre .hl { color: var(--crit); font-weight: 600; }
+p code, li code, td code {
+  background: var(--surface-alt);
+  border: 1px solid var(--rule-soft);
+  border-radius: 2px;
+  padding: 1px 5px;
+  font-size: .87em;
+}
+
+/* ── Priority steps (numbered = real dependency order) ──────────────────── */
+.steps { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.steps li {
+  display: grid;
+  grid-template-columns: 46px 1fr;
+  gap: 18px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  padding: 18px 22px;
+  align-items: start;
+}
+.steps .n {
+  font-family: Archivo, sans-serif;
+  font-size: 22px; font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+.steps h4 { font-size: 17.5px; font-weight: 600; margin-bottom: 5px; }
+.steps p { margin: 0; font-size: 15.5px; color: var(--ink-mid); max-width: 66ch; }
+.steps p + p { margin-top: 8px; }
+
+/* ── Tables ─────────────────────────────────────────────────────────────── */
+.tw { overflow-x: auto; margin: 0 0 20px; border: 1px solid var(--rule); background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 560px; font-size: 15px; }
+th, td { text-align: left; padding: 11px 16px; border-bottom: 1px solid var(--rule-soft); vertical-align: top; }
+th {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--ink-mute); font-weight: 600;
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--rule);
+}
+tbody tr:last-child td { border-bottom: none; }
+
+/* ── Severity pills ─────────────────────────────────────────────────────── */
+.pill {
+  display: inline-block;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase;
+  font-weight: 600;
+  padding: 3px 8px; border-radius: 2px; white-space: nowrap;
+}
+.p-crit { background: var(--crit-soft); color: var(--crit); }
+.p-high { background: var(--high-soft); color: var(--high); }
+.p-med  { background: var(--med-soft);  color: var(--med); }
+.p-ok   { background: var(--ok-soft);   color: var(--ok); }
+
+/* ── Finding rows ───────────────────────────────────────────────────────── */
+.finding {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  padding: 20px 22px;
+  margin-bottom: 2px;
+}
+.finding-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 9px; }
+.finding-head h4 { font-size: 17.5px; font-weight: 600; }
+.finding p { font-size: 15.5px; color: var(--ink-mid); margin-bottom: 0; }
+.finding p + p, .finding pre { margin-top: 12px; }
+.finding pre { margin-bottom: 0; }
+
+/* ── Consensus block ────────────────────────────────────────────────────── */
+.verdict {
+  background: var(--accent-soft);
+  border: 1px solid var(--rule);
+  border-left: 5px solid var(--accent);
+  padding: 20px 24px;
+  margin-bottom: 20px;
+}
+.verdict p:last-child { margin-bottom: 0; }
+.verdict strong { color: var(--ink); }
+
+footer {
+  border-top: 1px solid var(--rule);
+  margin-top: 60px; padding-top: 20px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px; color: var(--ink-mute);
+}
+ul.plain { margin: 0 0 16px; padding-left: 20px; }
+ul.plain li { margin-bottom: 7px; color: var(--ink-mid); font-size: 15.5px; max-width: 66ch; }
+
+@media (max-width: 620px) {
+  body { font-size: 16px; }
+  .wrap { padding: 0 18px 64px; }
+  .steps li { grid-template-columns: 32px 1fr; gap: 12px; padding: 16px; }
+  .headline, .finding, .verdict { padding: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="masthead">
+  <p class="eyebrow">Pre-launch assessment</p>
+  <h1>FuelOptix Launch Readiness</h1>
+  <p class="standfirst">What breaks first under real traffic, what is actually exposed, and what has to be settled before a single advert goes up.</p>
+  <div class="byline">
+    <span>28 Aug 2026</span>
+    <span>fuel.informededucation.com</span>
+    <span>3 independent reviews reconciled</span>
+    <span>steps 1&ndash;3 complete</span>
+  </div>
+</header>
+
+<div class="metrics">
+  <div class="metric"><div class="v" style="color:var(--ok)">0s</div><div class="k">Site blocked per refresh &mdash; was 70s every ~30 min</div></div>
+  <div class="metric"><div class="v bad">1</div><div class="k">Concurrent request the server can handle</div></div>
+  <div class="metric"><div class="v bad">13&ndash;23</div><div class="k">Upstream calls per single search</div></div>
+  <div class="metric"><div class="v bad">0</div><div class="k">Endpoints cacheable at the edge &mdash; still</div></div>
+  <div class="metric"><div class="v">139</div><div class="k">Real page loads in the site's lifetime</div></div>
+</div>
+
+<div class="headline">
+  <h2>The bug you would never have found by looking <span class="pill p-ok" style="vertical-align:middle">Resolved 28 Aug</span></h2>
+  <p>Your station cache refresh runs <strong>synchronously inside whichever request happens to find the cache expired</strong> &mdash; 34 sequential paginated API calls against gov.uk, on your single worker. Everything else queues behind it.</p>
+<pre><b>07:31:06</b>  Fetching stations from Fuel Finder API
+<b>07:31:37</b>    /api/v1/pfs: 8042 records across 17 batches
+<b>07:32:16</b>    /api/v1/pfs/fuel-prices: 8042 records across 17 batches   <span class="hl">&larr; 70 seconds later</span></pre>
+  <p>This never hurt you because the site averages about one visitor a week. With traffic it would
+  have been a recurring outage every half hour. Found by the codex review; verified independently
+  against the journal.</p>
+  <p><strong>Fixed.</strong> A stale copy is now served immediately while the refresh runs on a
+  background thread &mdash; a stale read drops from 3.0s to 0.004s on a synthetic 3s fetch. The
+  refresh mutex also moved from a per-process <code>threading.Lock</code> to an atomic
+  cross-process <code>cache.add()</code>, which is what makes raising the worker count safe.</p>
+</div>
+
+<section>
+  <div class="sec-head">
+    <h2>Do these in order</h2>
+    <span class="sec-tag">Dependencies are real</span>
+  </div>
+  <ol class="steps">
+    <li>
+      <div class="n">1</div>
+      <div>
+        <h4>Lock the origin to Cloudflare <span class="pill p-ok" style="vertical-align:middle">Done</span></h4>
+        <p>Everything below is theatre until this is done. Your origin answers directly on its IP, so every WAF rule, rate limit, bot rule and cache rule you write can simply be routed around.</p>
+        <p>Firewall 80/443 to Cloudflare's published ranges, or run a Cloudflare Tunnel so there is no public listener at all. Add Authenticated Origin Pulls so Apache rejects non-Cloudflare TLS.</p>
+      <p style="color:var(--ok)"><strong>Done 28 Aug. 15 Cloudflare ranges only; direct-IP access now refused, all nine sites verified against baseline.</strong></p></div>
+    </li>
+    <li>
+      <div class="n">2</div>
+      <div>
+        <h4>Move the station refresh out of the request path <span class="pill p-ok" style="vertical-align:middle">Done</span></h4>
+        <p>Fetch on a timer, write the cache out-of-band, serve stale-while-revalidate. Then &mdash; and only then &mdash; raise the worker count.</p>
+        <p>The ordering matters: <code>fuel_finder.py:31</code>'s <code>_lock</code> is <strong>process-local</strong>, so adding workers before fixing this gives you concurrent duplicate refreshes hammering the gov.uk API. It needs to become a file lock or Redis lock first.</p>
+      <p style="color:var(--ok)"><strong>Done 28 Aug. Stale-while-revalidate, plus a cross-process refresh mutex so raising workers is now safe. Worker count itself is still 1 &mdash; that is the remaining half.</strong></p></div>
+    </li>
+    <li>
+      <div class="n">3</div>
+      <div>
+        <h4>Deploy the input validation <span class="pill p-ok" style="vertical-align:middle">Done</span></h4>
+        <p>Written, tested and sitting uncommitted in your working tree. Production still returns a 500 on <code>mpg=0</code>.</p>
+      <p style="color:var(--ok)"><strong>Done 28 Aug. Malformed input returns 400 with a clear message instead of a 500.</strong></p></div>
+    </li>
+    <li>
+      <div class="n">4</div>
+      <div>
+        <h4>Make responses cacheable</h4>
+        <p>Serve the HTML statically, add cache headers to <code>/api/health</code>, and convert <code>/api/search</code> from POST to GET so Cloudflare can cache it at all.</p>
+      </div>
+    </li>
+    <li>
+      <div class="n">5</div>
+      <div>
+        <h4>Settle data licensing before any advertising</h4>
+        <p>This is a legal blocker, not a nicety, and it is the item most likely to stop monetisation outright. See below.</p>
+      </div>
+    </li>
+    <li>
+      <div class="n">6</div>
+      <div>
+        <h4>Rate limiting, consent, and stop logging locations</h4>
+        <p>Meaningful only once step 1 is complete.</p>
+      </div>
+    </li>
+  </ol>
+</section>
+
+<section>
+  <div class="sec-head">
+    <h2>Scalability</h2>
+    <span class="sec-tag">Question A</span>
+  </div>
+
+  <p>Your application code is not the problem &mdash; a search costs 0.018s to 0.095s of CPU. Everything that hurts is upstream or architectural.</p>
+
+  <h3>What can be cached, and what cannot</h3>
+  <p>Right now every endpoint returns <code>cf-cache-status: DYNAMIC</code>. Nothing is cached at the edge.</p>
+  <div class="tw">
+    <table>
+      <thead><tr><th>Endpoint</th><th>Today</th><th>Should be</th></tr></thead>
+      <tbody>
+        <tr><td><code>/</code> HTML</td><td><code>no-store</code>, served <em>through Flask</em></td><td>Static file, edge-cached. Removes page views from the worker entirely</td></tr>
+        <tr><td><code>/api/health</code></td><td>No cache headers</td><td><code>s-maxage=30</code></td></tr>
+        <tr><td><code>/api/search</code></td><td><strong>POST</strong> &mdash; Cloudflare cannot cache POST at all</td><td>GET with canonical params, short TTL, price-snapshot version in the key</td></tr>
+        <tr><td>Tiles, fonts, JS</td><td>Third-party CDNs</td><td>Already fine</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="verdict">
+    <p><strong>Where the reviews disagreed.</strong> The Fable review argued <code>/api/search</code> should not be edge-cached because prices go stale. I think that is wrong: your prices only refresh every 30 minutes server-side anyway, so a 5&ndash;10 minute edge TTL sits comfortably <em>inside</em> your own data freshness window. Codex had the right shape &mdash; cache it, but include a price-snapshot version in the key so a refresh invalidates cleanly.</p>
+  </div>
+
+  <h3>The one-line win</h3>
+  <p><code>routing.py:60</code> rounds OSRM cache keys to five decimal places &mdash; roughly one metre. Postcode searches reuse the cache because they resolve to identical centroids. Searches using browser geolocation produce a unique key every time and <strong>never hit the cache</strong>. Rounding to about three decimal places (≈110 m) fixes it.</p>
+
+  <h3>Concurrency</h3>
+  <p>The Fable review measured this directly with four simultaneous uncached searches and got a clean serialisation staircase &mdash; 0.29s, 0.42s, 0.58s, 0.73s. Effective concurrency is exactly one. The landing page is served through that same worker.</p>
+</section>
+
+<section>
+  <div class="sec-head">
+    <h2>Security</h2>
+    <span class="sec-tag">Question B</span>
+  </div>
+
+  <div class="finding">
+    <div class="finding-head"><span class="pill p-ok">Resolved 28 Aug</span><h4>The origin was reachable directly, bypassing Cloudflare</h4></div>
+    <p>Your IP is documented in <code>CLAUDE.md</code>, and port 80 on the bare IP 301-redirects to <code>andybutterfield.com</code>, leaking your co-hosted sites.</p>
+<pre>curl --resolve fuel.informededucation.com:443:132.145.68.250 \
+     https://fuel.informededucation.com/
+before: <span class="hl">HTTP 200</span>   after: <b>connection refused</b></pre>
+    <p><strong>Fixed.</strong> Ports 80/443 now accept only Cloudflare's 15 published IPv4 ranges,
+    applied via <code>iptables-restore</code> and persisted. SSH was never in scope. All nine sites
+    verified against their 23 Aug baseline afterwards. Rollback: <code>/root/fw-backup/rollback.sh</code>.</p>
+  </div>
+
+  <div class="finding">
+    <div class="finding-head"><span class="pill p-ok">Resolved 28 Aug</span><h4>Production ran older code than the repository</h4></div>
+    <p>Only <code>server.py</code> has drifted; every other file matches by checksum. Live behaviour today:</p>
+<pre>POST /api/search {"mpg":0}        before: <span class="hl">500 ZeroDivisionError</span>  after: <b>400</b>
+POST /api/search {"litres":"abc"} before: <span class="hl">500 Flask HTML page</span>   after: <b>400</b></pre>
+    <p>Worth adding a git revision to <code>/api/health</code> so drift is visible without SSH.</p>
+  </div>
+
+  <div class="finding">
+    <div class="finding-head"><span class="pill p-high">High</span><h4>Secrets are world-readable</h4></div>
+    <p><code>/var/www/petrolprice/.env</code> is mode <code>664</code> on a box that also runs WordPress, and holds your Fuel Finder OAuth secret. A stale <code>.env.bak</code> from April sits beside it with the same keys. Fix permissions, delete the backup, rotate the secret.</p>
+  </div>
+
+  <div class="finding">
+    <div class="finding-head"><span class="pill p-high">High</span><h4>No security headers at all</h4></div>
+    <p>Verified absent on live responses: HSTS, Content-Security-Policy, X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy. CSP matters considerably more once advertising scripts are on the page.</p>
+  </div>
+
+  <div class="finding">
+    <div class="finding-head"><span class="pill p-med">Medium</span><h4>Unbounded request bodies and an uncontrolled CDN supply chain</h4></div>
+    <p>No <code>MAX_CONTENT_LENGTH</code> and no Apache <code>LimitRequestBody</code>. Tailwind and Leaflet load from CDNs without Subresource Integrity. Error responses also echo internal exception text via <code>f"Search failed: {exc}"</code>.</p>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head">
+    <h2>Regulation and monetisation</h2>
+    <span class="sec-tag">Question C</span>
+  </div>
+
+  <p>The thing most likely to sink an ad-supported launch is not technical. It is that several of the services this product is built on do not permit the use you would be making of them.</p>
+
+  <div class="tw">
+    <table>
+      <thead><tr><th>Source</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td><strong>OSRM demo</strong></td><td><span class="pill p-crit">Blocker</span> FOSSGIS policy: <em>"Selling access&hellip; is strictly forbidden"</em>; withdrawable without notice; must not be a core dependency. Your entire true-cost ranking <em>is</em> OSRM.</td></tr>
+        <tr><td><strong>Nominatim</strong></td><td><span class="pill p-crit">Blocker</span> OSMF policy prohibits applications whose core function is geocoding; hard cap of 1 request per second.</td></tr>
+        <tr><td><strong>Esri tiles</strong></td><td><span class="pill p-high">Risk</span> Your own <code>CLAUDE.md</code> already records these as "tolerated rather than explicitly granted".</td></tr>
+        <tr><td><strong>CMA retailer feeds</strong></td><td><span class="pill p-high">Risk</span> 11 hardcoded feeds normalised and redistributed with no licence evidence. Not live today, but one upstream failure away.</td></tr>
+        <tr><td><strong>Fuel Finder (gov.uk)</strong></td><td><span class="pill p-med">Unverified</span> The scheme supports reuse, but neither reviewer could confirm commercial redistribution terms. Read your scheme agreement.</td></tr>
+        <tr><td><strong>postcodes.io</strong></td><td><span class="pill p-ok">Fine</span> Genuinely open.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>Self-hosting OSRM is the single change that removes the largest legal and operational risk at once. <code>OSRM_BASE_URL</code> is already wired for it.</p>
+
+  <h3>Personal data</h3>
+  <p><code>server.py:82</code> logs entire request bodies. A real line from your journal:</p>
+<pre>Search request: {'start_coords': {'lat': 51.451, 'lon': -0.13}, ...}</pre>
+  <p>That is precise location data &mdash; personal data under UK GDPR &mdash; written in plaintext with no retention policy, alongside full client IPs in the Apache logs. Log a request ID and timings instead. Your Nominatim User-Agent also ships your personal email address to a third party on every free-text search.</p>
+
+  <div class="verdict">
+    <p><strong>What you would be giving up.</strong> You currently set no cookies and run no trackers, so you need no consent banner at all. That is a genuine asset and a better user experience than almost any comparable site. AdSense in the UK requires a Google-certified consent management platform, which destroys it on day one. Contextual advertising avoids the consent requirement and is the cheaper first step.</p>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head">
+    <h2>Abuse and rate limiting</h2>
+    <span class="sec-tag">Question D</span>
+  </div>
+
+  <p>A single inbound request fans out to <strong>up to 13 upstream calls</strong> &mdash; two geocoding, one baseline route, and ten candidate routes. <code>routing.py:41-50</code> retries once on timeout, connection failure or HTTP 429, so the worst case is closer to <strong>23</strong>.</p>
+
+  <p>Combine that with the over-precise cache keys and the attack is trivial: send coordinates with tiny jitter, get near-zero cache hits, and force the full fan-out on every request. Because it all leaves from one IP, the likely outcome is that <em>you</em> get blocked by FOSSGIS &mdash; a self-inflicted outage that no amount of Cloudflare protection prevents.</p>
+
+  <div class="verdict">
+    <p><strong>Correction, 28 Aug.</strong> An earlier version of this document said there was
+    &ldquo;no rate limiting anywhere in the stack&rdquo;. That was wrong. Cloudflare rules are not
+    visible from outside, so both the external review and this one flagged them as unverifiable
+    &mdash; and then the conclusion was written as though unverified meant absent. With API access
+    they can now be read, and four rules already exist.</p>
+  </div>
+
+  <p>What is actually configured at the edge:</p>
+  <div class="tw">
+    <table>
+      <thead><tr><th>Rule</th><th>Action</th><th>Matches</th></tr></thead>
+      <tbody>
+        <tr><td>fake Googlebot</td><td><code>block</code></td><td>UA claims Googlebot <em>and</em> Android</td></tr>
+        <tr><td>WP Login Challenge</td><td><code>managed_challenge</code></td><td><code>/wp-login.php</code></td></tr>
+        <tr><td>maintenance workaround</td><td><code>skip</code></td><td>a long random bypass path</td></tr>
+        <tr><td>p= ratelimit</td><td><code>block</code></td><td><code>/p=</code> &mdash; 2 req / 10s per IP+colo</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>All four are zone-wide, so they do apply to <code>fuel.informededucation.com</code> &mdash; but
+  every one of them targets the WordPress site. <code>/api/search</code> still has no rate limit,
+  so the conclusion holds even though the reasoning behind it did not. The existing <code>/p=</code>
+  rule does settle one open question: <strong>rate limiting is available on the Free plan</strong>.
+  Whether a second rule is permitted is the thing to test.</p>
+
+  <p>At the origin there is still nothing:</p>
+  <ul class="plain">
+    <li>No application limiter, and nothing in <code>requirements.txt</code> to provide one</li>
+    <li>No <code>mod_evasive</code>, <code>mod_security</code> or <code>mod_ratelimit</code></li>
+    <li>fail2ban runs only <code>sshd</code> and <code>wordpress-login</code> jails &mdash; nothing covering this app</li>
+  </ul>
+
+  <p>For context on what already arrives unbidden: in the eleven days of logs on the current server, <strong>6,373 requests from 102 IP addresses</strong> were vulnerability scanners probing for WordPress backdoors. That is about 98% of all traffic the site receives.</p>
+</section>
+
+<section>
+  <div class="sec-head">
+    <h2>How the three reviews compared</h2>
+    <span class="sec-tag">Reconciliation</span>
+  </div>
+
+  <p>Findings were produced independently by me, a Fable agent and a codex shell, then cross-checked. Where all three agree, treat it as solid. Two corrections were needed:</p>
+
+  <div class="finding">
+    <div class="finding-head"><span class="pill p-crit">Corrected</span><h4>Fable reported <code>FLASK_DEBUG=1</code> in production</h4></div>
+    <p>It built a latent remote-code-execution finding on this. The actual value is <code>FLASK_DEBUG=0</code>, verified directly on the box. The finding is withdrawn.</p>
+  </div>
+
+  <div class="finding">
+    <div class="finding-head"><span class="pill p-med">Corrected</span><h4>Fable quoted the wrong Nominatim User-Agent</h4></div>
+    <p>It cited <code>petrolprice-localhost/0.1</code>, which is the <em>code default</em>; production sends <code>petrolprice/1.0</code>. Its substantive point &mdash; that your personal email reaches a third party on every free-text search &mdash; still stands.</p>
+  </div>
+
+  <div class="finding">
+    <div class="finding-head"><span class="pill p-med">Partly verified</span><h4>Codex reported a 143-second cache refresh</h4></div>
+    <p>I could not reproduce that specific figure. The longest refresh I could evidence was 70 seconds. The mechanism codex described is exactly right and the finding stands on the verified number.</p>
+  </div>
+
+  <p style="margin-top:26px">One artefact of timing worth recording: the repository working tree contained an uncommitted validation fix while the reviews ran, but the live server did not. A reviewer reading the code and a reviewer probing the live site would therefore legitimately disagree about whether input validation exists. Both were right about what they looked at.</p>
+</section>
+
+<footer>
+  Assessment of fuel.informededucation.com &middot; 28 August 2026 &middot; No changes were deployed. Production is unmodified; the validation fix remains uncommitted in the working tree.
+</footer>
+
+</div>
+</body>
+</html>
