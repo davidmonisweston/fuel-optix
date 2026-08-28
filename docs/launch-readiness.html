@@ -485,6 +485,23 @@ POST /api/search {"litres":"abc"} before: <span class="hl">500 Flask HTML page</
 <pre>Search request: {'start_coords': {'lat': 51.451, 'lon': -0.13}, ...}</pre>
   <p>That is precise location data &mdash; personal data under UK GDPR &mdash; written in plaintext with no retention policy, alongside full client IPs in the Apache logs. Log a request ID and timings instead. Your Nominatim User-Agent also ships your personal email address to a third party on every free-text search.</p>
 
+  <h3>Open question: an API as the product</h3>
+  <p>Raised 28 Aug, parked rather than pursued. The obvious monetisation is advertising against a
+  consumer page, but the genuinely differentiated asset here is not the page &mdash; it is the
+  <em>true-cost ranking</em>: price &times; litres plus the fuel burned reaching the forecourt.
+  Nobody else exposes that as a callable endpoint, and the natural buyers are fleet and logistics
+  operators, telematics vendors, and EV/fuel-card apps, for whom a per-call fee is unremarkable.</p>
+  <p>Three things to check before it is worth costing out. First, whether the Fuel Finder scheme
+  terms permit redistributing prices through a paid API &mdash; that is a stricter test than showing
+  them on a free web page, and it is already the largest unresolved item above. Second, that it
+  cannot run on the OSRM demo at all: the policy forbids selling access, so a paid API forces
+  self-hosted routing rather than merely recommending it. Third, that an API removes the ad-consent
+  problem entirely &mdash; machine callers set no cookies, so the whole PECR/CMP burden disappears.</p>
+  <p>Also worth noting against this: AI crawlers already show far more interest in this site than
+  search engines do (ClaudeBot 994 visits, GPTBot 27, Googlebot 9). If the data is being consumed
+  by machines regardless, serving it deliberately through a priced endpoint is a more honest model
+  than serving it incidentally through a scraped page.</p>
+
   <div class="verdict">
     <p><strong>What you would be giving up.</strong> You currently set no cookies and run no trackers, so you need no consent banner at all. That is a genuine asset and a better user experience than almost any comparable site. AdSense in the UK requires a Google-certified consent management platform, which destroys it on day one. Contextual advertising avoids the consent requirement and is the cheaper first step.</p>
   </div>
