@@ -70,15 +70,21 @@ def health():
     except Exception as exc:
         return jsonify({"error": str(exc)}), 503
 
+    age = fuel_finder.cache_age_seconds()
     return jsonify({
         "stations_loaded": n,
         "fuel_finder_authed": bool(os.getenv("FUEL_FINDER_CLIENT_ID")),
+        # Age of the station data, so a wedged refresh is visible from outside
+        # rather than silently serving stale prices.
+        "data_age_seconds": round(age) if age is not None else None,
     })
 
 
 @app.post("/api/search")
 def search():
-    body = request.get_json(force=True)
+    body = request.get_json(force=True, silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "Request body must be a JSON object"}), 400
     log.info("Search request: %s", body)
 
     try:
@@ -86,11 +92,14 @@ def search():
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
 
-    max_detour = float(body.get("max_detour_minutes", 5))
-    litres = float(body.get("litres", 40))
-    mpg = float(body.get("mpg", 45))
-    fuel_type = body.get("fuel_type", "E10").upper()
+    try:
+        max_detour = _num(body, "max_detour_minutes", 5, 1, 60)
+        litres = _num(body, "litres", 40, 5, 200)
+        mpg = _num(body, "mpg", 45, 10, 200)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
 
+    fuel_type = str(body.get("fuel_type", "E10")).upper()
     if fuel_type not in ("E10", "E5", "B7", "SDV"):
         return jsonify({"error": f"Unknown fuel type: {fuel_type}"}), 400
 
@@ -127,23 +136,69 @@ def search():
     return jsonify(result)
 
 
+
+def _num(body: dict, key: str, default: float, lo: float, hi: float) -> float:
+    """Coerce body[key] to a float within [lo, hi], or raise ValueError.
+
+    Bounds mirror the range/number inputs in static/index.html, so no request the
+    UI can produce is rejected. Without this, mpg=0 reached a division by zero and
+    a non-numeric value raised an unhandled 500 with a Flask HTML error page.
+    """
+    raw = body.get(key, default)
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        raise ValueError(f"{key} must be a number, got {raw!r}")
+    if val != val or val in (float("inf"), float("-inf")):
+        raise ValueError(f"{key} must be a finite number")
+    if not (lo <= val <= hi):
+        raise ValueError(f"{key} must be between {lo:g} and {hi:g}, got {val:g}")
+    return val
+
+
+MAX_QUERY_LEN = 200  # generous for a UK address; stops unbounded strings reaching Nominatim
+
+
+def _place(body: dict, key: str) -> str:
+    q = str(body.get(key, "")).strip()
+    if len(q) > MAX_QUERY_LEN:
+        raise ValueError(f"{key} is too long (max {MAX_QUERY_LEN} characters)")
+    return q
+
+
+def _coords(raw, key: str) -> tuple:
+    """Validate a {lat, lon} pair and keep it inside the UK bounding box.
+
+    Matches the bounds fuel_finder.py already applies to station data, so a
+    request cannot ask OSRM to route across the planet. Without this a missing
+    key raised KeyError, which _resolve_coords' caller does not catch.
+    """
+    if not isinstance(raw, dict):
+        raise ValueError(f"{key} must be an object with lat and lon")
+    try:
+        lat, lon = float(raw["lat"]), float(raw["lon"])
+    except (KeyError, TypeError, ValueError):
+        raise ValueError(f"{key} must contain numeric lat and lon")
+    if not (49 < lat < 61 and -8 < lon < 2):
+        raise ValueError(f"{key} is outside the UK")
+    return lat, lon
+
+
 def _resolve_coords(body: dict) -> tuple:
     """Return (start_coords, end_coords | None) as (lat, lon) tuples."""
     # Direct coordinates take precedence (from browser geolocation)
     if body.get("start_coords"):
-        sc = body["start_coords"]
-        start = (float(sc["lat"]), float(sc["lon"]))
-    elif body.get("start"):
-        start = geocode.geocode(body["start"])
+        start = _coords(body["start_coords"], "start_coords")
+    elif _place(body, "start"):
+        start = geocode.geocode(_place(body, "start"))
     else:
         raise ValueError("Provide 'start' address or 'start_coords'")
 
     end = None
     if body.get("end_coords"):
-        ec = body["end_coords"]
-        end = (float(ec["lat"]), float(ec["lon"]))
-    elif body.get("end", "").strip():
-        end = geocode.geocode(body["end"])
+        end = _coords(body["end_coords"], "end_coords")
+    elif _place(body, "end"):
+        end = geocode.geocode(_place(body, "end"))
 
     return start, end
 
