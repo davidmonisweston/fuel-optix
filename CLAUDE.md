@@ -99,8 +99,20 @@ ssh ubuntu@132.145.68.250 "sudo systemctl status petrolprice --no-pager"
 ```
 
 **Deployment rule of thumb:**
-- Changed `static/index.html` only → SCP the file, no restart needed
+- Changed `static/index.html` only → SCP the file, no restart needed, **but purge the
+  Cloudflare edge cache or wait up to 5 minutes** (the page is served with
+  `s-maxage=300`; before Aug 2026 it was `no-store` and appeared instantly)
 - Changed any `.py` file → SCP the file(s) + `sudo systemctl restart petrolprice`
+
+Purge the edge cache for the page after a frontend deploy:
+
+```bash
+set -a; . ~/.config/cloudflare/fuel-optix.env; set +a
+curl -s -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  --data '{"files":["https://fuel.informededucation.com/"]}' \
+  https://api.cloudflare.com/client/v4/zones/9ed1418ff7e736ca503aa6c04234aa90/purge_cache
+```
 
 ---
 

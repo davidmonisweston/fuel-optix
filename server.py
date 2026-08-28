@@ -56,9 +56,17 @@ app = Flask(__name__, static_folder="static")
 @app.get("/")
 def index():
     resp = send_from_directory("static", "index.html")
-    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
-    resp.headers["Pragma"] = "no-cache"
-    resp.headers["Expires"] = "0"
+    # Let Cloudflare hold the page at the edge while browsers still revalidate:
+    #   max-age=0            browser re-checks every load (cheap 304)
+    #   s-maxage=300         edge serves it for 5 min, so page views never reach
+    #                        the origin's single worker
+    #   stale-while-revalidate  a refresh happens in the background, not in the
+    #                        visitor's request
+    # Deploying index.html therefore takes up to 5 min to appear unless the edge
+    # cache is purged — see CLAUDE.md.
+    resp.headers["Cache-Control"] = "public, max-age=0, s-maxage=300, stale-while-revalidate=60"
+    resp.headers.pop("Pragma", None)
+    resp.headers.pop("Expires", None)
     return resp
 
 
@@ -71,13 +79,16 @@ def health():
         return jsonify({"error": str(exc)}), 503
 
     age = fuel_finder.cache_age_seconds()
-    return jsonify({
+    resp = jsonify({
         "stations_loaded": n,
         "fuel_finder_authed": bool(os.getenv("FUEL_FINDER_CLIENT_ID")),
         # Age of the station data, so a wedged refresh is visible from outside
         # rather than silently serving stale prices.
         "data_age_seconds": round(age) if age is not None else None,
     })
+    # Cheap and non-personal; 30s at the edge keeps status polling off the worker.
+    resp.headers["Cache-Control"] = "public, max-age=0, s-maxage=30"
+    return resp
 
 
 @app.post("/api/search")
@@ -85,7 +96,7 @@ def search():
     body = request.get_json(force=True, silent=True)
     if not isinstance(body, dict):
         return jsonify({"error": "Request body must be a JSON object"}), 400
-    log.info("Search request: %s", body)
+    log.info("Search request: %s", _loggable(body))
 
     try:
         start_coords, end_coords = _resolve_coords(body)
@@ -135,6 +146,32 @@ def search():
     result["resolved_end"] = {"lat": end_coords[0], "lon": end_coords[1]} if end_coords else None
     return jsonify(result)
 
+
+
+def _loggable(body: dict) -> dict:
+    """Strip precise location out of a request before it reaches the logs.
+
+    The raw body was logged verbatim, so journald held entries like
+    {'start_coords': {'lat': 51.451, 'lon': -0.13}, ...} — precise location data,
+    which is personal data under UK GDPR, with no retention policy. Coordinates
+    are coarsened to ~1 km and free-text start/end are reduced to their outward
+    postcode, which is enough to debug a routing problem without keeping a record
+    of where individuals were.
+    """
+    safe = {k: v for k, v in body.items() if k not in
+            ("start", "end", "start_coords", "end_coords")}
+    for key in ("start_coords", "end_coords"):
+        c = body.get(key)
+        if isinstance(c, dict):
+            try:
+                safe[key] = f"~{float(c['lat']):.2f},{float(c['lon']):.2f}"
+            except (KeyError, TypeError, ValueError):
+                safe[key] = "<malformed>"
+    for key in ("start", "end"):
+        v = body.get(key)
+        if isinstance(v, str) and v.strip():
+            safe[key] = v.strip().split()[0].upper()[:4] + "…"
+    return safe
 
 
 def _num(body: dict, key: str, default: float, lo: float, hi: float) -> float:

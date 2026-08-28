@@ -57,8 +57,16 @@ def _osrm_get(url: str, params: dict, timeout: float = 5.0) -> requests.Response
     return r  # unreachable
 
 
+# Grid size for cache keys. 5dp is ~1.1 m, so every browser-geolocation search
+# produced a unique key and never reused a cached route; 3dp is ~111 m, which is
+# well inside the error of "which forecourt is on my way" and lets nearby starts
+# share a route. Postcode searches were already reusing cache (identical centroids).
+_CACHE_KEY_DP = 3
+
+
 def _cache_key(*coords: tuple[float, float]) -> str:
-    parts = ";".join(f"{round(lon, 5)},{round(lat, 5)}" for lat, lon in coords)
+    parts = ";".join(f"{round(lon, _CACHE_KEY_DP)},{round(lat, _CACHE_KEY_DP)}"
+                     for lat, lon in coords)
     return "osrm:" + hashlib.md5(parts.encode()).hexdigest()
 
 
