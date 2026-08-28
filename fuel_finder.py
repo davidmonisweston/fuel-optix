@@ -51,23 +51,139 @@ def init(client_id: str, client_secret: str, base_url: str, cache_ttl: int) -> N
     _cache_ttl = max(cache_ttl, 300)  # never poll faster than 5 min (fair-use floor)
 
 
+# Keys. The station list is stored WITHOUT an expiry so a stale copy survives to
+# be served while a refresh runs; freshness is tracked by _FETCHED_AT_KEY instead.
+_STATIONS_KEY = "stations"
+_FETCHED_AT_KEY = "stations_fetched_at"
+_REFRESH_LOCK_KEY = "stations_refresh_lock"
+
+# Beyond this age, data is too old to serve: refresh synchronously instead.
+_MAX_STALE_SECONDS = 4 * 3600
+
+# How long a cold-start caller waits for another worker's in-flight fetch.
+# A full fetch is ~70s; gunicorn's timeout is 120s, so stay under it.
+_COLD_START_WAIT_SECONDS = 100
+
+# In-process guard so one worker starts at most one refresh thread.
+_refresh_thread_lock = threading.Lock()
+_refreshing = False
+
+
 def get_stations() -> list[dict]:
-    """Return normalised station list (cached)."""
-    with _lock:
-        cached = _cache.get("stations")
-        if cached is not None:
-            return cached
-        stations = _fetch_stations()
-        _cache.set("stations", stations, expire=_cache_ttl)
-        return stations
+    """Return the station list, serving stale data rather than blocking on a refresh.
+
+    A full fetch is ~70s (34 paginated API calls). It used to run inline whenever
+    a request found the cache expired, which — with a single sync gunicorn worker —
+    took the entire site down for over a minute every ~30 minutes. Now a stale copy
+    is returned immediately and the refresh happens on a background thread.
+    """
+    cached = _cache.get(_STATIONS_KEY)
+    age = cache_age_seconds()
+
+    if cached:
+        if age is not None and age >= _MAX_STALE_SECONDS:
+            # Too stale to be honest about; the caller waits for real data.
+            log.warning("Station data is %.0fs old (limit %ds) — refreshing synchronously",
+                        age, _MAX_STALE_SECONDS)
+            return _refresh_blocking()
+        if age is None or age >= _cache_ttl:
+            _start_background_refresh(age)
+        return cached
+
+    # Cold start: nothing cached at all, so this caller has to wait.
+    log.info("No station cache present — fetching synchronously")
+    return _refresh_blocking()
 
 
 def cache_age_seconds() -> Optional[float]:
-    """Seconds since last stations fetch, or None if not cached."""
-    try:
-        return _cache.touch("stations")
-    except Exception:
+    """Seconds since the last successful fetch, or None if never fetched.
+
+    Previously returned _cache.touch(), which yields a bool, not an age.
+    """
+    ts = _cache.get(_FETCHED_AT_KEY)
+    if ts is None:
         return None
+    try:
+        return max(0.0, time.time() - float(ts))
+    except (TypeError, ValueError):
+        return None
+
+
+def _start_background_refresh(age: Optional[float]) -> None:
+    global _refreshing
+    with _refresh_thread_lock:
+        if _refreshing:
+            return
+        _refreshing = True
+    log.info("Station data %s — refreshing in background, serving stale meanwhile",
+             f"{age:.0f}s old" if age is not None else "of unknown age")
+    threading.Thread(target=_background_refresh, daemon=True).start()
+
+
+def _background_refresh() -> None:
+    global _refreshing
+    try:
+        _refresh_locked()
+    except Exception as exc:
+        log.warning("Background station refresh failed (stale data still served): %s", exc)
+    finally:
+        with _refresh_thread_lock:
+            _refreshing = False
+
+
+def _refresh_blocking() -> list[dict]:
+    """Fetch synchronously. Falls back to whatever is cached if the fetch fails."""
+    try:
+        return _refresh_locked()
+    except Exception:
+        cached = _cache.get(_STATIONS_KEY)
+        if cached:
+            log.exception("Synchronous refresh failed — falling back to stale data")
+            return cached
+        raise
+
+
+def _refresh_locked() -> list[dict]:
+    """Fetch and store, at most one refresh at a time across all worker processes.
+
+    cache.add() is atomic and only succeeds when the key is absent, which makes it
+    a cross-process mutex; _lock alone is per-process and would let several gunicorn
+    workers stampede the upstream API. The expiry means a worker dying mid-refresh
+    cannot wedge the lock permanently.
+    """
+    if not _cache.add(_REFRESH_LOCK_KEY, True, expire=600):
+        cached = _cache.get(_STATIONS_KEY)
+        if cached:
+            log.info("Another refresh is already running — serving current data")
+            return cached
+        # Cold cache and someone else holds the lock: wait for their result rather
+        # than erroring. This is the multi-worker cold-start case — without it,
+        # every worker but one would 503 while the first fetch runs.
+        deadline = time.time() + _COLD_START_WAIT_SECONDS
+        while time.time() < deadline:
+            time.sleep(0.5)
+            cached = _cache.get(_STATIONS_KEY)
+            if cached:
+                log.info("Waited %.1fs for another worker's fetch",
+                         _COLD_START_WAIT_SECONDS - (deadline - time.time()))
+                return cached
+        raise RuntimeError("Timed out waiting for an in-progress station refresh")
+
+    try:
+        # Someone may have refreshed while we were acquiring the lock.
+        age = cache_age_seconds()
+        cached = _cache.get(_STATIONS_KEY)
+        if cached and age is not None and age < _cache_ttl:
+            return cached
+
+        t0 = time.time()
+        stations = _fetch_stations()
+        _cache.set(_STATIONS_KEY, stations)          # no expiry: keep a servable stale copy
+        _cache.set(_FETCHED_AT_KEY, time.time())
+        log.info("Station refresh complete: %d stations in %.1fs", len(stations), time.time() - t0)
+        return stations
+    finally:
+        _cache.delete(_REFRESH_LOCK_KEY)
 
 
 def _fetch_stations() -> list[dict]:
