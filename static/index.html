@@ -85,13 +85,13 @@ tailwind.config = {
   }
 
   /* Health modal */
-  #health-panel {
+  #health-panel, #credits-panel {
     position: fixed; inset: 0; z-index: 100;
     background: rgba(0,0,0,0.75);
     display: none;
     align-items: center; justify-content: center;
   }
-  #health-panel.open { display: flex; }
+  #health-panel.open, #credits-panel.open { display: flex; }
 
   /* Golden halo pulse on best station */
   @keyframes gold-pulse {
@@ -138,6 +138,7 @@ tailwind.config = {
     <nav class="flex items-center gap-6 h-14">
       <a class="flex items-center h-14 border-b-2 border-primary text-primary text-label-caps font-grotesk cursor-pointer">Dashboard</a>
       <a id="nav-status" class="flex items-center h-14 border-b-2 border-transparent text-zinc-500 text-label-caps font-grotesk hover:text-zinc-300 cursor-pointer transition-colors" onclick="showStatus()">Data Status</a>
+      <a id="nav-credits" class="flex items-center h-14 border-b-2 border-transparent text-zinc-500 text-label-caps font-grotesk hover:text-zinc-300 cursor-pointer transition-colors" onclick="showCredits()">Sources</a>
     </nav>
   </div>
   <!-- Mobile: logo sits inline after the menu button, not centred -->
@@ -268,6 +269,10 @@ tailwind.config = {
     <div class="flex items-center gap-3 px-4 py-2.5 text-zinc-500 hover:bg-zinc-800/60 hover:text-zinc-300 text-sm cursor-pointer transition-colors" onclick="showStatus()">
       <span class="material-symbols-outlined text-lg">database</span>
       <span>Data Status</span>
+    </div>
+    <div class="flex items-center gap-3 px-4 py-2.5 text-zinc-500 hover:bg-zinc-800/60 hover:text-zinc-300 text-sm cursor-pointer transition-colors" onclick="showCredits()">
+      <span class="material-symbols-outlined text-lg">info</span>
+      <span>Sources</span>
     </div>
   </div>
 </aside>
@@ -458,7 +463,10 @@ const map = L.map("map", { zoomControl: false }).setView([52.5, -1.5], 7);
 // Was CARTO Voyager until Aug 2026, when CARTO began stamping unkeyed tiles
 // "API KEY REQUIRED"; their key is trial-only, so this is the keyless replacement.
 L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
-  attribution: '© <a href="https://www.esri.com">Esri</a> © <a href="https://openstreetmap.org">OSM</a>',
+  // Esri's service declares its own required credit (see the Sources panel for the
+  // full list); OSM data is ODbL and must say so. "Sources" opens the full credits,
+  // which is how OSMF's attribution guidelines allow for space-constrained displays.
+  attribution: '© <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a> &amp; data providers · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL) · <a href="#" onclick="showCredits();return false;">Sources</a>',
   maxZoom: 19,
 }).addTo(map);
 L.control.zoom({ position: "bottomleft" }).addTo(map);
@@ -855,7 +863,67 @@ function updateUrl() {
   history.pushState(null, "", "?" + p.toString());
 }
 
+function showCredits() {
+  document.getElementById("credits-panel").classList.add("open");
+  if (isMobile()) hideMobilePanel();
+}
+function hideCredits() {
+  document.getElementById("credits-panel").classList.remove("open");
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape") hideCredits(); });
+
 loadFromUrl();
 </script>
+<!-- ── Data sources / attribution ───────────────────────────────────────────── -->
+<div id="credits-panel" onclick="if(event.target===this)hideCredits()">
+  <div class="bg-surface-container border border-zinc-700 rounded-lg max-w-2xl w-[92%] max-h-[80vh] overflow-y-auto">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-zinc-800 sticky top-0 bg-surface-container">
+      <h2 class="font-grotesk font-bold text-on-surface">Data sources &amp; attribution</h2>
+      <button onclick="hideCredits()" class="text-zinc-500 hover:text-on-surface" aria-label="Close">
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </div>
+    <div class="px-5 py-4 space-y-5 text-sm text-on-surface-variant leading-relaxed">
+
+      <div>
+        <p class="text-label-caps text-primary font-grotesk mb-1">Fuel prices</p>
+        <p>UK <a class="underline hover:text-primary" href="https://www.gov.uk/government/collections/fuel-finder" target="_blank" rel="noopener">Fuel Finder</a>
+        scheme, published by the Department for Energy Security and Net Zero under the
+        Motor Fuel Price (Open Data) Regulations 2025. Prices are set by retailers and
+        may be up to 30 minutes out of date; always check at the pump.</p>
+      </div>
+
+      <div>
+        <p class="text-label-caps text-primary font-grotesk mb-1">Routing</p>
+        <p>Routes from <a class="underline hover:text-primary" href="https://project-osrm.org" target="_blank" rel="noopener">OSRM</a>,
+        using data © <a class="underline hover:text-primary" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>,
+        available under the <a class="underline hover:text-primary" href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener">Open Database License (ODbL)</a>.
+        Spotted a mistake in the map? <a class="underline hover:text-primary" href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Fix the map</a>.</p>
+      </div>
+
+      <div>
+        <p class="text-label-caps text-primary font-grotesk mb-1">Address &amp; postcode lookup</p>
+        <p>UK postcodes via <a class="underline hover:text-primary" href="https://postcodes.io" target="_blank" rel="noopener">postcodes.io</a>
+        (Ordnance Survey and ONS data under the Open Government Licence). Free-text addresses via
+        <a class="underline hover:text-primary" href="https://nominatim.openstreetmap.org" target="_blank" rel="noopener">Nominatim</a>,
+        data © OpenStreetMap contributors, ODbL.</p>
+      </div>
+
+      <div>
+        <p class="text-label-caps text-primary font-grotesk mb-1">Map tiles</p>
+        <p>Esri World Street Map. Sources: Esri, HERE, Garmin, USGS, Intermap, INCREMENT P,
+        NRCan, Esri Japan, METI, Esri China (Hong Kong), Esri Korea, Esri (Thailand), NGCC,
+        © OpenStreetMap contributors, and the GIS User Community.</p>
+      </div>
+
+      <div class="pt-1 border-t border-zinc-800">
+        <p class="text-xs text-zinc-500">FuelOptix ranks stations by total cost including the fuel
+        burned reaching them. Figures are estimates for guidance only.</p>
+      </div>
+
+    </div>
+  </div>
+</div>
+
 </body>
 </html>
