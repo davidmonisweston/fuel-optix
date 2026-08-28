@@ -263,7 +263,7 @@ real search doesn't pay the fetch cost.
 [Service]
 User=ubuntu
 WorkingDirectory=/var/www/petrolprice
-ExecStart=/var/www/petrolprice/.venv/bin/gunicorn --bind 127.0.0.1:5001 --workers 1 --timeout 120 server:app
+ExecStart=/var/www/petrolprice/.venv/bin/gunicorn --bind 127.0.0.1:5001 --workers 3 --timeout 120 server:app
 EnvironmentFile=/var/www/petrolprice/.env
 ```
 
@@ -276,13 +276,28 @@ Proxies `https://fuel.informededucation.com` → `http://127.0.0.1:5001`
 
 ## Known gotchas
 
+- **Cloudflare blocks any path outside the app's real endpoints.** A WAF rule allows
+  only `/`, `/api/health`, `/api/search`, `/favicon.ico`, `/robots.txt`, `/sitemap.xml`,
+  `/llms.txt` and `/.well-known/*`; everything else gets a 403 at the edge. That removed
+  ~87% of origin traffic (328 of 375 requests in a 24h sample were WordPress scanners).
+  **Adding a new endpoint means updating that rule**, or it will 403 with nothing in the
+  origin logs to explain why. Rule lives in ruleset `1b6251317c0d4f0da441fe5c6fe66299`.
+
 - **OSRM public demo is slow from cloud IPs.** Keep `max_candidates ≤ 10` and
   `timeout ≤ 5s`. If searches are timing out, reduce further or swap to a self-hosted
   OSRM instance (`OSRM_BASE_URL` in .env).
-- **Production runs a single gunicorn worker** (`--workers 1`), so there is only one
-  pre-warm on startup. If you ever raise the worker count, each worker pre-warms and
-  they race to write the station cache — harmless, since diskcache handles concurrent
-  writes, but you'll see duplicate log lines.
+- **Worker count is capped by OSRM, not by CPU or memory.** Production runs
+  `--workers 3` on a 2-core box with ~10 GB free, which looks conservative until you
+  notice `algorithm.py` already routes 4 candidates concurrently *per search*. Three
+  workers is therefore up to 12 simultaneous calls to the public OSRM demo, which
+  throttles cloud IPs. Raising workers further makes results **worse**, not better:
+  throttled candidate routes are silently dropped, so you get fewer stations ranked.
+  Go higher only after self-hosting OSRM.
+- **Multiple workers are safe as of Aug 2026, and were not before.** The refresh mutex
+  in `fuel_finder.py` is now `cache.add()`, which is atomic across processes. It used
+  to be a `threading.Lock`, which guards only one process — so raising the worker count
+  would have had every worker refresh simultaneously and stampede the gov.uk API, whose
+  fair-use limit is one call per five minutes.
 - **The `mobile-results-view` div is `display:none` on desktop via CSS.** If you add
   new mobile-only element IDs, guard all JS references with `?.` optional chaining or
   `if (el)` checks — a missing element will crash `renderResults` silently and leave
